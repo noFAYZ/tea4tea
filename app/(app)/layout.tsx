@@ -3,7 +3,7 @@ import { getUser } from '@/utils/supabase/server'
 import Brand from '@/app/brand'
 import CreditsMenu from './credits-menu'
 import UserMenu from '@/app/user-menu'
-import NavTabs from './nav'
+import NavTabs, { Fab } from './nav'
 import { getProfile } from './queries'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -20,6 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <UserMenu user={user} />
       </header>
       {children}
+      <Fab />
     </>
   )
 }

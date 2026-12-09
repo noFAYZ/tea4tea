@@ -1,10 +1,10 @@
 import Image from 'next/image'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getUser } from '@/utils/supabase/server'
 import logo from '@/app/logo.png'
 import { getTables, type Table } from '../queries'
 import { TableCard } from '../ui'
+import TabPanels from '../tabs'
 
 const tabs = {
   open: { label: 'Open', filter: (t: Table) => !t.mine && !t.myStatus, empty: ['No open tables', 'Check back soon, or host one for your own app.'] },
@@ -18,7 +18,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
   if (!user) redirect('/login')
   const [q, all] = await Promise.all([searchParams.then(p => p.tab), getTables()])
   const tab: Tab = q && q in tabs ? (q as Tab) : 'open'
-  const list = all.filter(tabs[tab].filter)
   const first = user.name.split(/[\s@]/)[0]
 
   return (
@@ -34,19 +33,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
         <Image src={logo} alt="" className="cups" sizes="280px" />
       </section>
 
-      <nav className="seg center" aria-label="Filter tables">
-        {(Object.keys(tabs) as Tab[]).map(k => (
-          <Link key={k} href={k === 'open' ? '/home' : `/home?tab=${k}`} scroll={false} aria-current={k === tab ? 'page' : undefined}>
-            {tabs[k].label}<span>{all.filter(tabs[k].filter).length}</span>
-          </Link>
-        ))}
-      </nav>
-
-      {list.length ? (
-        <div className="card-grid">{list.map(t => <TableCard key={t.id} t={t} />)}</div>
-      ) : (
-        <div className="empty"><h2>{tabs[tab].empty[0]}</h2><p className="muted">{tabs[tab].empty[1]}</p></div>
-      )}
+      <TabPanels
+        label="Filter tables" initial={tab}
+        tabs={(Object.keys(tabs) as Tab[]).map(k => ({ key: k, label: tabs[k].label, count: all.filter(tabs[k].filter).length, href: k === 'open' ? '/home' : `/home?tab=${k}` }))}
+        panels={Object.fromEntries((Object.keys(tabs) as Tab[]).map(k => {
+          const list = all.filter(tabs[k].filter)
+          return [k, list.length
+            ? <div className="card-grid">{list.map(t => <TableCard key={t.id} t={t} />)}</div>
+            : <div className="empty"><h2>{tabs[k].empty[0]}</h2><p className="muted">{tabs[k].empty[1]}</p></div>]
+        }))}
+      />
     </main>
   )
 }
