@@ -208,7 +208,7 @@ private fun StatStrip(d: TableDetail) {
                 Hairline()
                 Stat("${d.members.count { it.status == "verified" }}", "verified", Icons.Filled.Check, Modifier.weight(1f))
             } else {
-                Stat("+1", "credit reward", Glyph.Coin, Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
+                Stat("+1", "when verified", Glyph.Coin, Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
                 Hairline()
                 Stat(if (left > 0) "$left" else "Full", if (left > 0) "of ${t.seats} seats left" else "${t.seats} seats", Glyph.Users, Modifier.weight(1f))
                 Hairline()
