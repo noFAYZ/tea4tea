@@ -1,5 +1,5 @@
 import { Icon } from '@/app/icons'
-import { listImportable, PLAY_APIS } from '@/utils/play'
+import { listImportable } from '@/utils/play'
 import { importApps } from './actions'
 import { AppIcon, PlatformLogo } from './ui'
 
@@ -14,8 +14,6 @@ export function PlayInfo() {
       </button>
       <div id="play-info" popover="auto" className="info-pop">
         <strong>Before connecting</strong>
-        <p>These APIs must be enabled in the Google Cloud project behind tea4tea’s OAuth client:</p>
-        <ul>{PLAY_APIS.map(a => <li key={a}>{a}</li>)}</ul>
         <p>Sign in with a Google account that can see your apps in Play Console (Users and permissions). tea4tea only reads your app list and store listings, and you can disconnect anytime.</p>
       </div>
     </>

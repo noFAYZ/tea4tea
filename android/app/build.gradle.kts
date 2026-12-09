@@ -23,8 +23,8 @@ android {
         applicationId = "xyz.fayzan.tea4tea" // the Play Store id: can never change after the first upload
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2"
+        versionCode = 5
+        versionName = "1.3"
         buildConfigField("String", "SERVER_URL", "\"${providers.gradleProperty("tea4teaUrl").get()}\"")
         buildConfigField("String", "SUPABASE_URL", "\"${setting("supabaseUrl", "NEXT_PUBLIC_SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${setting("supabaseKey", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")}\"")

@@ -72,6 +72,7 @@ fun SettingsScreen() {
     val runner = rememberRunner()
     val profile = rememberLoad("profile") { Db.profile() }.data
     val play = rememberLoad("play") { Api.playStatus() }
+    val playConnect = rememberPlayConnect()
     val version = Bus.version
     val verifying = remember(version) { Api.verifying }
     val rows = remember(version) { Api.cachedRows() }
@@ -169,11 +170,9 @@ fun SettingsScreen() {
                         SettingRow(Glyph.Close, "Disconnect", "Your apps and tables stay", danger = true, onClick = { editing = "disconnect" })
                     }
                     else -> {
-                        SettingRow(null, "Not connected", "Signing in with Google connects it, or connect another account on tea4tea.com", leading = { PlayLogoTile() })
+                        SettingRow(null, "Not connected", "Connect the Google account that owns your apps", leading = { PlayLogoTile() })
                         Box(Modifier.padding(horizontal = 16.dp)) { PlayApisNote() }
-                        SettingRow(Glyph.External, "Connect on the web", "Opens tea4tea in your browser", onClick = { context.open(Api.connectUrl()) })
-                        Divider()
-                        SettingRow(Icons.Filled.Refresh, "I’ve connected", "Refresh the status", onClick = { Bus.changed() })
+                        SettingRow(Icons.Filled.Add, if (playConnect.busy) "Connecting…" else "Connect Google Play", "Choose the account and allow access", onClick = playConnect.start)
                     }
                 }
             }

@@ -12,7 +12,6 @@ export const PLAY_SCOPES = [
   'https://www.googleapis.com/auth/androidpublisher',
 ].join(' ')
 
-export const PLAY_APIS = ['Google Play Developer Reporting API', 'Google Play Android Developer API']
 
 // Google sign-in (Supabase, same OAuth client) asks for these too, so one consent both signs in and connects Play.
 export const SIGNIN_PLAY_SCOPES = PLAY_SCOPES.split(' ').filter(s => s.startsWith('https://')).join(' ')

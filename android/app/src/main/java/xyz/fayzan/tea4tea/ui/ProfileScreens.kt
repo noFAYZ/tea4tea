@@ -321,6 +321,7 @@ fun ImportScreen() {
     val context = LocalContext.current
     val runner = rememberRunner()
     val load = rememberLoad("play-apps") { Api.playApps() }
+    val connect = rememberPlayConnect()
     val picked = remember { mutableStateListOf<String>() }
     var seeded by remember { mutableStateOf(false) }
     val (status, apps) = load.data ?: (null to emptyList())
@@ -339,11 +340,10 @@ fun ImportScreen() {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Connect Google Play Console", style = MaterialTheme.typography.headlineSmall)
-                        Text("Connect once on tea4tea.com with the Google account that owns your apps. Then come back here to pick them.",
+                        Text("Choose the Google account that owns your apps and allow access. Then pick them here.",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         PlayApisNote()
-                        Button(onClick = { context.open(Api.connectUrl()) }) { Text("Connect on the web") }
-                        TextButton(onClick = { Bus.changed() }) { Text("I’ve connected, refresh") }
+                        Button(onClick = connect.start, enabled = !connect.busy) { Text(if (connect.busy) "Connecting…" else "Connect Google Play") }
                     }
                 }
             }
@@ -393,9 +393,6 @@ fun ImportScreen() {
 fun PlayApisNote() {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Before connecting", style = MaterialTheme.typography.titleSmall)
-            Text("Enable in the Google Cloud project behind tea4tea’s OAuth client:", style = MaterialTheme.typography.bodySmall)
-            Text("• Google Play Developer Reporting API\n• Google Play Android Developer API", style = MaterialTheme.typography.bodySmall)
             Text("Use a Google account that can see your apps in Play Console (Users and permissions).", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
