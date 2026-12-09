@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- Play Store screenshots. Render: node store/render.cjs  (src/*.png = raw 1080×1920 captures from the app) -->
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: F; src: url(../android/app/src/main/res/font/fraunces_semibold.ttf); font-weight: 600 }
+@font-face { font-family: F; src: url(../android/app/src/main/res/font/fraunces_medium_italic.ttf); font-style: italic }
+:root { --brown: #8b4a20; --peach: #ffdbc9; --cream: #fff8f4; --esp: #231510; --olive: #5e6a2e }
+* { box-sizing: border-box; margin: 0 }
+body { background: #888; display: flex; gap: 40px; flex-wrap: wrap; padding: 40px; font-family: 'Segoe UI', system-ui, sans-serif }
+.s { width: 1080px; height: 1920px; position: relative; overflow: hidden; background: var(--cream); color: var(--esp) }
+.s.dark { background: radial-gradient(120% 80% at 50% 0%, #4a2a18, var(--esp) 70%); color: #fff3ea }
+.s.peach { background: linear-gradient(160deg, #ffe7da, #ffc9ad) }
+.steam { position: absolute; top: 0; width: 6480px; height: 1920px; pointer-events: none }
+.head { position: absolute; top: 150px; left: 0; right: 0; text-align: center; padding: 0 80px; z-index: 3 }
+h1 { font: 600 112px/1.02 F; letter-spacing: -2px }
+h1 i { display: block; font-weight: 400; color: var(--brown) }
+.dark h1 i { color: #ffb48a }
+.sub { margin-top: 30px; font-size: 40px; opacity: .72; font-weight: 500 }
+.phone { position: absolute; left: 50%; top: 610px; width: 760px; height: 1350px; margin-left: -380px; border-radius: 96px;
+  background: #16100d; padding: 18px; box-shadow: 0 60px 120px -30px rgba(60, 25, 5, .45), 0 0 0 3px #3a2a22 inset; z-index: 2 }
+.phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 80px; display: block }
+.tl { transform: rotate(-4deg) } .tr { transform: rotate(4deg) }
+.call { position: absolute; z-index: 4; border-radius: 44px; background-repeat: no-repeat;
+  box-shadow: 0 40px 80px -20px rgba(60, 25, 5, .5), 0 0 0 6px #fff }
+.chip { position: absolute; z-index: 4; padding: 22px 40px 22px 22px; border-radius: 999px; font: 600 42px/1 'Segoe UI', sans-serif;
+  background: #fff; color: var(--esp); box-shadow: 0 30px 60px -20px rgba(60, 25, 5, .45); display: flex; gap: 20px; align-items: center }
+.chip b { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: var(--peach); color: var(--brown); font-size: 34px }
+.chip.olive { background: linear-gradient(135deg, var(--brown), var(--olive)); color: #fff }
+.chip.olive b { background: rgba(255, 255, 255, .2); color: #fff }
+.logo { position: absolute; top: 64px; left: 0; right: 0; text-align: center; font: 600 44px F; z-index: 3 }
+.logo span { color: #ffb48a }
+</style></head><body>
+
+<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="st" x1="0" x2="1"><stop offset="0" stop-color="#e9a67a"/><stop offset=".5" stop-color="#c8844f"/><stop offset="1" stop-color="#e9a67a"/></linearGradient></defs></svg>
+<!-- One steam line runs across all six slides, so the listing reads as a panorama. -->
+<template id="steam"><svg class="steam" viewBox="0 0 6480 1920"><path d="M-40 1500 C 400 1250, 700 1700, 1080 1420 S 1700 900, 2160 1150 S 2900 1650, 3240 1350 S 3900 800, 4320 1050 S 5000 1600, 5400 1300 S 6100 900, 6520 1100" fill="none" stroke="url(#st)" stroke-width="130" stroke-linecap="round" opacity=".3"/><path d="M-40 1580 C 420 1330, 720 1780, 1100 1500 S 1720 980, 2180 1230 S 2920 1730, 3260 1430 S 3920 880, 4340 1130 S 5020 1680, 5420 1380 S 6120 980, 6520 1180" fill="none" stroke="#fff" stroke-width="10" opacity=".55"/></svg></template>
+
+<section class="s dark">
+  <div class="logo">tea<span>4</span>tea</div>
+  <div class="head"><h1>Swap tests.<i>Ship sooner.</i></h1><p class="sub">Get the testers Google Play asks for</p></div>
+  <div class="phone tl"><img src="src/home.png"></div>
+  <div class="chip" style="left:40px;top:1180px"><b>12</b>testers</div>
+  <div class="chip olive" style="right:40px;top:1480px"><b>14</b>days, verified</div>
+</section>
+
+<section class="s">
+  <div class="head"><h1>Your phone<i>does the proof.</i></h1><p class="sub">Install it, keep it 14 days, we check daily</p></div>
+  <div class="phone tr"><img src="src/test.png"></div>
+  <div class="call" style="left:50px;top:1330px;width:980px;height:440px;background-image:url(src/test.png);background-size:1080px;background-position:-50px -1445px"></div>
+</section>
+
+<section class="s peach">
+  <div class="head"><h1>Test an app.<i>Earn a credit.</i></h1><p class="sub">Pick any open table and join in one tap</p></div>
+  <div class="phone tl"><img src="src/tables.png"></div>
+  <div class="call" style="left:40px;top:1020px;width:1000px;height:390px;background-image:url(src/tables.png);background-size:1102px;background-position:-51px -487px"></div>
+  <div class="chip olive" style="right:60px;top:1500px"><b>+1</b>credit each</div>
+</section>
+
+<section class="s">
+  <div class="head"><h1>Host once.<i>Testers arrive.</i></h1><p class="sub">Spend credits on seats, copy their emails</p></div>
+  <div class="phone tr"><img src="src/host.png"></div>
+  <div class="call" style="left:50px;top:1260px;width:980px;height:240px;background-image:url(src/host.png);background-size:1080px;background-position:-50px -1192px"></div>
+</section>
+
+<section class="s peach">
+  <div class="head"><h1>Every test,<i>at a glance.</i></h1><p class="sub">Streaks, seats and apps in one place</p></div>
+  <div class="phone tl"><img src="src/myapps.png"></div>
+  <div class="call" style="left:40px;top:1150px;width:1000px;height:360px;background-image:url(src/myapps.png);background-size:1102px;background-position:-51px -915px"></div>
+</section>
+
+<section class="s dark">
+  <div class="head"><h1>Open a table<i>in seconds.</i></h1><p class="sub">Import your apps from Play Console</p></div>
+  <div class="phone tr"><img src="src/newtable.png"></div>
+  <div class="chip" style="left:40px;top:1240px"><b>1</b>credit per seat</div>
+  <div class="chip olive" style="right:40px;top:1560px"><b>✓</b>No feedback forms</div>
+</section>
+
+<script>
+document.querySelectorAll('.s').forEach((s, i) => {
+  const svg = document.getElementById('steam').content.firstElementChild.cloneNode(true)
+  svg.style.left = -i * 1080 + 'px'
+  s.prepend(svg)
+})
+</script>
+</body></html>
