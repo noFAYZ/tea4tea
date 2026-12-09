@@ -22,7 +22,7 @@ export const SIGNIN_PLAY_SCOPES = PLAY_SCOPES.split(' ').filter(s => s.startsWit
  * Play access ticked on the consent screen, the token is for our client, and no connection exists yet (an account
  * connected separately on purpose is never replaced). Never throws: sign-in must not fail over this.
  */
-export async function connectFromSignIn(userId: string, accessToken?: string | null, refreshToken?: string | null) {
+export async function connectFromSignIn(userId: string, accessToken?: string | null, refreshToken?: string | null, fallbackEmail?: string) {
   try {
     if (!accessToken || !refreshToken || await getConnection(userId)) return
     const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`, { cache: 'no-store' })
@@ -30,7 +30,8 @@ export async function connectFromSignIn(userId: string, accessToken?: string | n
     const info = await res.json()
     const granted = String(info.scope ?? '').split(' ')
     if (info.aud !== process.env.GOOGLE_CLIENT_ID || !SIGNIN_PLAY_SCOPES.split(' ').every(s => granted.includes(s))) return
-    await saveConnection(userId, info.email ?? 'Google account', refreshToken)
+    // Android's Play-only consent has no email scope: the account picked is the one signed in with.
+    await saveConnection(userId, info.email ?? fallbackEmail ?? 'Google account', refreshToken)
   } catch {}
 }
 

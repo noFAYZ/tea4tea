@@ -48,13 +48,11 @@ android {
             manifestPlaceholders["cleartext"] = "false"
             buildConfigField("boolean", "DEV", "false")
         }
-        // Optimized like release (smooth UI) but signed with the debug key and allowed on the dev server: the APK to test with.
+        // Exactly release (live server, no Developer settings, https only) but signed with the debug key: the APK to share.
         // ponytail: signed with the local debug key; real releases need an upload key (signingConfigs) before Play.
         create("preview") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
-            manifestPlaceholders["cleartext"] = "true"
-            buildConfigField("boolean", "DEV", "true")
             matchingFallbacks += "release"
         }
     }

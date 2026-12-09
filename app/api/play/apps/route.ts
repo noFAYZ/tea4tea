@@ -51,7 +51,7 @@ export async function PUT(req: Request) {
       }),
     })
     const t = res.ok ? await res.json() : {}
-    await connectFromSignIn(user.id, t.access_token, t.refresh_token)
+    await connectFromSignIn(user.id, t.access_token, t.refresh_token, user.email ?? undefined)
   } else {
     await connectFromSignIn(user.id, body.access_token, body.refresh_token)
   }
