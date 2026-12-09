@@ -120,7 +120,7 @@ fun TableScreen(id: String) {
                 load.error?.let { item { ErrorNote(it) { Bus.changed() } } }
                 when {
                     d == null && load.loading -> { item { Skeleton(280.dp) }; item { Skeleton(84.dp) }; item { Skeleton(300.dp) } }
-                    d == null -> if (load.error == null) item { Empty("Table not found", "It may have been removed.", "Back to tables") { Nav.tab(Route.Tables) } }
+                    d == null -> if (load.error == null) item { Empty("Table not found", "It may have been removed.", "Back to tables") { Nav.tab(Route.Home) } }
                     else -> {
                         val tb = d.table
                         item { Hero(tb) }
@@ -499,8 +499,8 @@ private fun DangerRow(d: TableDetail) {
         confirmButton = {
             TextButton(onClick = {
                 ask = false
-                if (t.mine) runner.run("Table deleted.", after = { clearLoadCache(); if (!Nav.back()) Nav.tab(Route.Tables) }) { Db.deleteTable(t.id) }
-                else runner.run("You left the table.", after = { clearLoadCache(); if (!Nav.back()) Nav.tab(Route.Tables) }) { Db.leave(t.id) }
+                if (t.mine) runner.run("Table deleted.", after = { clearLoadCache(); if (!Nav.back()) Nav.tab(Route.Home) }) { Db.deleteTable(t.id) }
+                else runner.run("You left the table.", after = { clearLoadCache(); if (!Nav.back()) Nav.tab(Route.Home) }) { Db.leave(t.id) }
             }) { Text(title, color = c.error) }
         },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Cancel") } },

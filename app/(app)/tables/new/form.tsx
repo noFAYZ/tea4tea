@@ -84,7 +84,7 @@ export default function CreateTableForm({ apps, credits, preselect }: { apps: My
           <div className="total"><dt>After hosting</dt><dd className={after < 0 ? 'neg' : ''}>{after}</dd></div>
         </dl>
         {after < 0 ? (
-          <p className="note error">You need {-after} more credits. <Link href="/tables">Test an app</Link> to earn them.</p>
+          <p className="note error">You need {-after} more credits. <Link href="/home">Test an app</Link> to earn them.</p>
         ) : state?.error ? (
           <p className="note error" role="alert">{state.error}</p>
         ) : null}

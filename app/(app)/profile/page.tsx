@@ -42,7 +42,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
       {tab === 'testing' && (joined.length ? (
         <div className="card-grid">{joined.map(t => <TableCard key={t.id} t={t} />)}</div>
       ) : (
-        <Empty title="No tables joined yet" text="Join a table, test the app and earn a credit for each verified test." href="/tables" cta="Browse open tables" />
+        <Empty title="No tables joined yet" text="Join a table, test the app and earn a credit for each verified test." href="/home" cta="Browse open tables" />
       ))}
 
       {tab === 'hosting' && (hosting.length ? (

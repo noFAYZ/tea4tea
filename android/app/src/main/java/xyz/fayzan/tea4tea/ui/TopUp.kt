@@ -94,7 +94,7 @@ fun TopUpSheet(credits: Int, onDismiss: () -> Unit) {
             Button(onClick = {}, Modifier.fillMaxWidth().height(52.dp), enabled = false) {
                 Text("Buy for $${PACKS[pick].price} · soon")
             }
-            TextButton(onClick = { onDismiss(); Nav.tab(Route.Tables) }, Modifier.align(Alignment.CenterHorizontally)) {
+            TextButton(onClick = { onDismiss(); HomeTab.index = 0; Nav.tab(Route.Home) }, Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Or earn free credits by testing apps")
             }
         }

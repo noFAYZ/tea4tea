@@ -100,7 +100,6 @@ import java.net.URL
 // ── Navigation: a tiny back stack (process-wide) ──
 sealed interface Route {
     data object Home : Route
-    data object Tables : Route
     data object Profile : Route
     data class Table(val id: String) : Route
     data class NewTable(val appId: String? = null) : Route

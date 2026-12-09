@@ -10,7 +10,7 @@ export default async function NewTable({ searchParams }: { searchParams: Promise
   return (
     <main className="page">
       <div className="page-head">
-        <Link href="/tables" className="back"><Icon name="back" size={18} /> Tables</Link>
+        <Link href="/home" className="back"><Icon name="back" size={18} /> Home</Link>
         <h1 className="headline">Host a table</h1>
         <p className="muted">Pick an app and how many testers you want. One seat costs one credit.</p>
       </div>

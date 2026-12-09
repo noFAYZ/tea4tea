@@ -22,7 +22,7 @@ export default async function TableDetail({ params, searchParams }: {
   return (
     <main className="page">
       <div className="page-head">
-        <Link href={t.mine ? '/tables?tab=hosting' : t.myStatus ? '/tables?tab=joined' : '/tables'} className="back">
+        <Link href={t.mine ? '/home?tab=hosting' : t.myStatus ? '/home?tab=joined' : '/home'} className="back">
           <Icon name="back" size={18} /> Tables
         </Link>
       </div>

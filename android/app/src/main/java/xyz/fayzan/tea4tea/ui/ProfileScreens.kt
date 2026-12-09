@@ -95,7 +95,7 @@ fun ProfileScreen() {
             (tables.error ?: apps.error)?.let { item { ErrorNote(it) { Bus.changed() } } }
             when (tab) {
                 0 -> if (tables.data != null && joined.isEmpty()) item {
-                    Empty("No tables joined yet", "Join a table, test the app and earn a credit for each verified test.", "Browse open tables") { Nav.tab(Route.Tables) }
+                    Empty("No tables joined yet", "Join a table, test the app and earn a credit for each verified test.", "Browse open tables") { HomeTab.index = 0; Nav.tab(Route.Home) }
                 } else items(joined, key = { it.id }) { TableCard(it) }
                 1 -> {
                     item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { Nav.go(Route.NewTable()) }) { Text("New table") } } }

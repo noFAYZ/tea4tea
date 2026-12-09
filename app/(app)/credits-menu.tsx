@@ -55,7 +55,7 @@ export default function CreditsMenu({ credits }: { credits: number }) {
         ) : (
           <md-filled-button disabled>Buy for ${p.price} · soon</md-filled-button>
         )}
-        <a href="/tables" className="earn">or earn free by testing →</a>
+        <a href="/home" className="earn">or earn free by testing →</a>
       </div>
     </>
   )

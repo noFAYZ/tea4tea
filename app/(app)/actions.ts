@@ -36,7 +36,7 @@ export async function leaveTable(id: string) {
   const { error } = await (await createClient()).rpc('leave_table', { p_table: id })
   if (error) back(id, error)
   revalidatePath('/', 'layout')
-  redirect('/tables?tab=joined')
+  redirect('/home?tab=joined')
 }
 
 // Host deletes a table; never-taken seats are refunded by the database.
@@ -44,7 +44,7 @@ export async function deleteTable(id: string) {
   const { error } = await (await createClient()).rpc('delete_table', { p_table: id })
   if (error) back(id, error)
   revalidatePath('/', 'layout')
-  redirect('/tables?tab=hosting')
+  redirect('/home?tab=hosting')
 }
 
 // ── Phones (the Android app registers itself on sign-in: /api/device/register) ──
@@ -91,7 +91,7 @@ export async function finishOnboarding(goal: 'host' | 'test') {
   if (!user) redirect('/login')
   const { error } = await (await createClient()).from('profiles').update({ onboarded_at: new Date().toISOString() }).eq('id', user.id)
   if (error) throw new Error(error.message) // otherwise the layout would bounce back to /welcome forever
-  redirect(goal === 'host' ? '/profile?tab=apps&import=1' : '/tables')
+  redirect(goal === 'host' ? '/profile?tab=apps&import=1' : '/home')
 }
 
 export async function setAppCategory(id: string, form: FormData) {

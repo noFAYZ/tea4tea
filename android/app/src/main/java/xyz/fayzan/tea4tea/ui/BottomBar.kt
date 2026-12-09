@@ -40,13 +40,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-val TAB_ROUTES = setOf(Route.Home, Route.Tables, Route.Profile, Route.Settings)
+// Settings is top-level too (reached from the avatar), so it gets the bar but no tab of its own.
+val TAB_ROUTES = setOf(Route.Home, Route.Profile, Route.Settings)
 
 private class Tab(val route: Route, val label: String, val icon: ImageVector)
 // null = the raised "+" in the middle
 private val TABS = listOf(
-    Tab(Route.Home, "Home", Glyph.Home), Tab(Route.Tables, "Tables", Glyph.Tables), null,
-    Tab(Route.Profile, "My apps", Glyph.Apps), Tab(Route.Settings, "Settings", Glyph.Settings),
+    Tab(Route.Home, "Home", Glyph.Home), null, Tab(Route.Profile, "My apps", Glyph.Apps),
 )
 
 /** Rounded bar; the selected tab grows a pill; a raised gradient "+" in the middle hosts a new table. */

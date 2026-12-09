@@ -80,7 +80,6 @@ import xyz.fayzan.tea4tea.ui.ProfileTab
 import xyz.fayzan.tea4tea.ui.Route
 import xyz.fayzan.tea4tea.ui.SettingsScreen
 import xyz.fayzan.tea4tea.ui.TableScreen
-import xyz.fayzan.tea4tea.ui.TablesScreen
 import xyz.fayzan.tea4tea.ui.Tea4teaTheme
 import xyz.fayzan.tea4tea.ui.WelcomeScreen
 import xyz.fayzan.tea4tea.ui.rememberLoad
@@ -161,7 +160,7 @@ class MainActivity : ComponentActivity() {
                 profile.error?.let { ErrorNote(it) { Bus.changed() } } ?: CircularProgressIndicator()
             }
             !p.onboarded -> WelcomeScreen(p.credits) { host ->
-                if (host) { ProfileTab.index = 2; Nav.tab(Route.Profile); Nav.go(Route.Import) } else Nav.tab(Route.Tables)
+                if (host) { ProfileTab.index = 2; Nav.tab(Route.Profile); Nav.go(Route.Import) } else Nav.tab(Route.Home)
             }
             else -> Main(p.credits, snack)
         }
@@ -226,7 +225,6 @@ class MainActivity : ComponentActivity() {
                 saved.SaveableStateProvider(r.toString()) {
                     when (r) {
                         Route.Home -> HomeScreen()
-                        Route.Tables -> TablesScreen()
                         Route.Profile -> ProfileScreen()
                         is Route.Table -> TableScreen(r.id)
                         is Route.NewTable -> CreateTableScreen(r.appId, credits)
@@ -255,7 +253,6 @@ class MainActivity : ComponentActivity() {
 
     private fun titleOf(r: Route) = when (r) {
         Route.Home -> "tea4tea"
-        Route.Tables -> "Tables"
         Route.Profile -> "My apps"
         is Route.Table -> "Table"
         is Route.NewTable -> "New table"
