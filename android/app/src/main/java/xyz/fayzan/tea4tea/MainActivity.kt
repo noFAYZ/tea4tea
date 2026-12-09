@@ -50,6 +50,10 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import xyz.fayzan.tea4tea.ui.BottomBar
+import xyz.fayzan.tea4tea.ui.Lime
+import xyz.fayzan.tea4tea.ui.OnLime
+import xyz.fayzan.tea4tea.ui.TopUpSheet
+import androidx.compose.foundation.layout.PaddingValues
 import xyz.fayzan.tea4tea.ui.TAB_ROUTES
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -173,6 +177,8 @@ class MainActivity : ComponentActivity() {
         // The bar scrolls away with the page (not pinned over it) and comes back at the top.
         val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         LaunchedEffect(route) { bar.state.heightOffset = 0f; bar.state.contentOffset = 0f }
+        var topUp by remember { mutableStateOf(false) }
+        if (topUp) TopUpSheet(credits) { topUp = false }
         Scaffold(
             modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
             topBar = {
@@ -181,8 +187,8 @@ class MainActivity : ComponentActivity() {
                     navigationIcon = {
                         if (canGoBack) IconButton(onClick = { Nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                         else Surface(
-                            onClick = { ProfileTab.index = 0; Nav.tab(Route.Profile) }, Modifier.padding(start = 12.dp), shape = CircleShape,
-                            color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            onClick = { topUp = true }, Modifier.padding(start = 12.dp), shape = CircleShape,
+                            color = Lime, contentColor = OnLime,
                         ) {
                             Row(Modifier.padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Glyph.Coin, "Credits", Modifier.size(18.dp))
@@ -207,7 +213,8 @@ class MainActivity : ComponentActivity() {
             val saved = rememberSaveableStateHolder()
             AnimatedContent(
                 targetState = route,
-                modifier = Modifier.padding(pad).fillMaxSize(),
+                // Tab pages run under the see-through strip above the bottom bar (BottomBar's 18dp top).
+                modifier = Modifier.padding(PaddingValues(top = pad.calculateTopPadding(), bottom = (pad.calculateBottomPadding() - if (isTab) 18.dp else 0.dp).coerceAtLeast(0.dp))).fillMaxSize(),
                 transitionSpec = {
                     val d = Nav.motion
                     if (d == 0) fadeIn(tween(180)) togetherWith fadeOut(tween(120))

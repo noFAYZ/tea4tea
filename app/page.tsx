@@ -38,7 +38,6 @@ export default async function Landing() {
                   <PlatformLogo id={p.id} size={22} />
                 </span>
               ))}
-              <small>Google Play now · more stores soon</small>
             </div>
           </div>
           <div className="hero-art" aria-hidden="true">

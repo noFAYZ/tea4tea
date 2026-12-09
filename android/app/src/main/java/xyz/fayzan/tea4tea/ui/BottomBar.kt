@@ -63,8 +63,7 @@ fun BottomBar(current: Route) {
                 }
             }
         }
-        // Background-coloured ring makes it look cut into the bar.
-        Box(Modifier.align(Alignment.TopCenter).size(70.dp).background(c.background, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.TopCenter).size(70.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(56.dp).shadow(8.dp, CircleShape, spotColor = c.primary)
                     .background(Brush.linearGradient(listOf(c.primary, c.tertiary)), CircleShape)

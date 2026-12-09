@@ -409,10 +409,10 @@ md-menu {
 .credits {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 10px;
   border-radius: 999px; text-decoration: none; font-weight: 700; font-variant-numeric: tabular-nums;
-  background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container);
-  transition: transform .3s var(--ease);
+  background: #d9f46a; color: #243000; /* lime in both themes, like the app */
+  transition: transform .3s var(--ease), box-shadow .3s var(--ease);
 }
-.credits:hover { transform: translateY(-1px); }
+.credits:hover { transform: translateY(-1px); box-shadow: 0 4px 14px -4px #a8c93a; }
 
 /* ── Page scaffolding ── */
 .page { max-width: var(--app-w); margin: 0 auto; padding: 16px 24px 112px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -770,10 +770,14 @@ img.app-icon { object-fit: cover; box-shadow: none; background: var(--md-sys-col
 .platform-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .platform-row span {
   display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
-  background: var(--md-sys-color-surface-container-low); filter: grayscale(1); opacity: .55;
+  background: var(--md-sys-color-surface-container-low);
+  animation: logo-in .5s cubic-bezier(.34, 1.56, .64, 1) both; transition: transform .25s cubic-bezier(.34, 1.56, .64, 1);
 }
-.platform-row span.live { filter: none; opacity: 1; box-shadow: inset 0 0 0 2px var(--md-sys-color-primary); }
-.platform-row small { font-size: 13px; color: var(--md-sys-color-on-surface-variant); margin-left: 4px; }
+.platform-row span:nth-child(2) { animation-delay: .06s } .platform-row span:nth-child(3) { animation-delay: .12s }
+.platform-row span:nth-child(4) { animation-delay: .18s } .platform-row span:nth-child(5) { animation-delay: .24s }
+.platform-row span:nth-child(6) { animation-delay: .3s }
+.platform-row span:hover { transform: translateY(-4px) scale(1.12) rotate(-6deg); }
+@keyframes logo-in { from { opacity: 0; transform: translateY(12px) scale(.6); } }
 .platform:has(:disabled) .platform-logo { filter: grayscale(1); }
 
 .auth-hint { display: block; margin-top: 8px; text-align: center; font-size: 12.5px; color: var(--md-sys-color-on-surface-variant); }
