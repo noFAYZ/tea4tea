@@ -1,4 +1,4 @@
-package app.tea4tea.android
+package xyz.fayzan.tea4tea
 
 import org.json.JSONArray
 import org.json.JSONObject

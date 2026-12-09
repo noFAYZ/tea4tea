@@ -1,4 +1,4 @@
-package app.tea4tea.android.ui
+package xyz.fayzan.tea4tea.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -13,7 +13,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import app.tea4tea.android.R
+import xyz.fayzan.tea4tea.R
 
 // Material 3 scheme from the web's chai palette (app/globals.css): seed #8B4A1F.
 private val Light = lightColorScheme(

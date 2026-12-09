@@ -1,4 +1,4 @@
-package app.tea4tea.android.ui
+package xyz.fayzan.tea4tea.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -70,17 +70,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.tea4tea.android.Api
-import app.tea4tea.android.Auth
-import app.tea4tea.android.Db
-import app.tea4tea.android.Member
-import app.tea4tea.android.Table
-import app.tea4tea.android.TableDetail
-import app.tea4tea.android.VERIFY_DAYS
-import app.tea4tea.android.listingUrl
-import app.tea4tea.android.shortDate
-import app.tea4tea.android.testDays
-import app.tea4tea.android.testingUrl
+import xyz.fayzan.tea4tea.Api
+import xyz.fayzan.tea4tea.Auth
+import xyz.fayzan.tea4tea.Db
+import xyz.fayzan.tea4tea.Member
+import xyz.fayzan.tea4tea.Table
+import xyz.fayzan.tea4tea.TableDetail
+import xyz.fayzan.tea4tea.VERIFY_DAYS
+import xyz.fayzan.tea4tea.listingUrl
+import xyz.fayzan.tea4tea.shortDate
+import xyz.fayzan.tea4tea.testDays
+import xyz.fayzan.tea4tea.testingUrl
 
 /** Where a tester is: 0 join · 1 verify on this phone · 2 opt in & install · 3 keep 14 days · 5 done · -1 removed. */
 private fun testerStep(t: Table, verifying: Boolean) = when (t.myStatus) {

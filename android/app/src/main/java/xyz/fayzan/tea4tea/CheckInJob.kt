@@ -1,4 +1,4 @@
-package app.tea4tea.android
+package xyz.fayzan.tea4tea
 
 import android.app.job.JobInfo
 import android.app.job.JobParameters

@@ -1,4 +1,4 @@
-package app.tea4tea.android
+package xyz.fayzan.tea4tea
 
 // Google Play category ids (same list as the web's utils/categories.ts).
 val APP_CATEGORIES = ("ART_AND_DESIGN AUTO_AND_VEHICLES BEAUTY BOOKS_AND_REFERENCE BUSINESS COMICS COMMUNICATION DATING " +

@@ -16,7 +16,7 @@ fun setting(prop: String, envKey: String): String =
     providers.gradleProperty(prop).orNull ?: webEnv[envKey] ?: error("Set $envKey in ../.env.local or pass -P$prop")
 
 android {
-    namespace = "app.tea4tea.android"
+    namespace = "xyz.fayzan.tea4tea"
     compileSdk = 36
 
     defaultConfig {
