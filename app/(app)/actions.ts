@@ -47,6 +47,12 @@ export async function deleteTable(id: string) {
   redirect('/home?tab=hosting')
 }
 
+// Host names a Google Group testers join (the database normalizes and checks it); empty clears it.
+export async function setTableGroup(id: string, form: FormData) {
+  const { error } = await (await createClient()).rpc('set_table_group', { p_table: id, p_group: String(form.get('group') ?? '') })
+  back(id, error)
+}
+
 // ── Phones (the Android app registers itself on sign-in: /api/device/register) ──
 export async function unlinkDevice(id: string) {
   const user = await getUser()

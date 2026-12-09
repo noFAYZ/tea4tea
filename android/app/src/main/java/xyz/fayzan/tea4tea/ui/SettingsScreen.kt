@@ -317,7 +317,7 @@ private fun SettingRow(
 }
 
 @Composable
-private fun EditDialog(
+fun EditDialog(
     title: String, initial: String, label: String, keyboard: KeyboardType = KeyboardType.Text, supporting: String? = null,
     password: Boolean = false, onDismiss: () -> Unit, onSave: (String) -> Unit,
 ) {

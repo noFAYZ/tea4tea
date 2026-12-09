@@ -12,6 +12,7 @@ export type Table = {
   seats: number
   filled: number
   notes: string | null
+  group_email: string | null // Google Group testers join to get access (supabase/008_groups.sql)
   created_at: string
   owner_id: string
   app: AppInfo
@@ -21,7 +22,7 @@ export type Table = {
   myStreak?: string | null // start of my current 14-day run
 }
 
-const TABLE_COLS = 'id, seats, filled, notes, created_at, owner_id, app:apps(name, package_name, icon_url, category, description), owner:profiles!tables_owner_id_fkey(display_name)'
+const TABLE_COLS = 'id, seats, filled, notes, group_email, created_at, owner_id, app:apps(name, package_name, icon_url, category, description), owner:profiles!tables_owner_id_fkey(display_name)'
 // (!fkey hint: tables reaches profiles both via owner_id and via table_members, so PostgREST needs to be told which)
 
 // Supabase errors are plain objects; rethrow as Error so Next shows a real message and stack.
@@ -106,6 +107,11 @@ export async function getMyTables() {
   }
 }
 
+/** Join page of a Google Group, from its email (name@googlegroups.com, or name@domain for Workspace groups). */
+export const groupUrl = (email: string) => {
+  const [name, domain] = email.split('@')
+  return domain === 'googlegroups.com' ? `https://groups.google.com/g/${name}` : `https://groups.google.com/a/${domain}/g/${name}`
+}
 export const testingUrl = (pkg: string) => `https://play.google.com/apps/testing/${encodeURIComponent(pkg)}`
 export const listingUrl = (pkg: string) => `https://play.google.com/store/apps/details?id=${encodeURIComponent(pkg)}`
 

@@ -2,10 +2,10 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Avatar } from '@/app/brand'
 import { Icon } from '@/app/icons'
-import { deleteTable, joinTable, leaveTable, rejectTester } from '../../actions'
+import { deleteTable, joinTable, leaveTable, rejectTester, setTableGroup } from '../../actions'
 import { ConfirmAction } from '../../dialogs'
 import GetApp from '../../link-phone'
-import { getDevices, getPlayEmail, getTable, testingUrl, type TesterStatus } from '../../queries'
+import { getDevices, getPlayEmail, getTable, groupUrl, testingUrl, type TesterStatus } from '../../queries'
 import { AppIcon, Category, Note, ProgressRing, StatusChip, TestProgress, VERIFY_DAYS, shortDate, statusHint } from '../../ui'
 import CopyEmails from './copy-emails'
 
@@ -111,8 +111,11 @@ async function TesterView({ t }: { t: T }) {
       !full && <form action={joinTable.bind(null, t.id)}><md-filled-button type="submit">Join table</md-filled-button></form>],
     ['Get the tea4tea Android app', 'Sign in with this account on your phone. It confirms your installs by itself, so there’s nothing to report. It only looks at apps from your tables.',
       <GetApp />],
-    ['Opt in & install', <>The host adds <b>{playEmail}</b> to their tester list (<Link href="/settings#testing">change</Link>). Then opt in with that Google account and install the app from Google Play.</>,
-      <ExternalButton href={testingUrl(t.app.package_name)}>Open testing link</ExternalButton>],
+    t.group_email
+      ? ['Join the group, opt in & install', <>Join the host’s Google Group with the Google account you use on Google Play: that gives you access right away. Then opt in and install the app from Google Play.</>,
+        <><ExternalButton href={groupUrl(t.group_email)}>Join the group</ExternalButton><ExternalButton href={testingUrl(t.app.package_name)}>Open testing link</ExternalButton></>]
+      : ['Opt in & install', <>The host adds <b>{playEmail}</b> to their tester list (<Link href="/settings#testing">change</Link>). Then opt in with that Google account and install the app from Google Play.</>,
+        <ExternalButton href={testingUrl(t.app.package_name)}>Open testing link</ExternalButton>],
     [`Keep it installed for ${VERIFY_DAYS} days`, <>Use the app now and then and keep it installed. A gap of more than 2 days starts the count again.{s === 'installed' && <TestProgress s={s} streak={t.myStreak} />}</>, null],
     ['Get your credit', 'After 14 days in a row you’re verified and 1 credit lands in your balance.', null],
   ]
@@ -183,9 +186,21 @@ function OwnerView({ t }: { t: T }) {
         <div><b>{count('verified')}</b><span>Verified</span></div>
         <div><b>{t.seats - t.filled}</b><span>Open seats</span></div>
       </div>
+      <form action={setTableGroup.bind(null, t.id)} className="group-form">
+        <strong>Google Group <span className="muted">· optional</span></strong>
+        <small className="muted">
+          {t.group_email
+            ? <>In Play Console, add <b>{t.group_email}</b> to your closed test’s testers. Testers join it themselves and can opt in straight away.</>
+            : 'Testers join it themselves, so you add one group in Play Console instead of every email. Let anyone join the group.'}
+        </small>
+        <div className="row">
+          <md-outlined-text-field name="group" label="Group email or link" value={t.group_email ?? ''} placeholder="my-testers@googlegroups.com" />
+          <md-filled-tonal-button type="submit">Save</md-filled-tonal-button>
+        </div>
+      </form>
       <p className="hint">
         <Icon name="users" size={18} />
-        Add these emails to your closed test’s tester list in Play Console so the opt-in link works for them.
+        {t.group_email ? 'Testers who don’t join the group: add their emails' : 'Add these emails'} to your closed test’s tester list in Play Console so the opt-in link works for them.
         Each tester’s phone confirms the install daily; after {VERIFY_DAYS} days in a row they’re verified.
       </p>
       <div><CopyEmails emails={t.emails} /></div>

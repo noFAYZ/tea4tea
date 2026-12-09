@@ -40,6 +40,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -78,6 +80,7 @@ import xyz.fayzan.tea4tea.Table
 import xyz.fayzan.tea4tea.TableDetail
 import xyz.fayzan.tea4tea.VERIFY_DAYS
 import xyz.fayzan.tea4tea.listingUrl
+import xyz.fayzan.tea4tea.groupUrl
 import xyz.fayzan.tea4tea.shortDate
 import xyz.fayzan.tea4tea.testDays
 import xyz.fayzan.tea4tea.testingUrl
@@ -295,7 +298,8 @@ private fun Journey(t: Table, step: Int) {
     val steps = listOf(
         "Join the table" to if (full) "This table is full. Check back later or find another one." else "Grab a seat. Seats are first come, first served.",
         "Verify on this phone" to "This phone confirms your install by itself. It only looks at apps from your tables.",
-        "Opt in & install" to "The host adds $playEmail to their tester list. Opt in with that Google account, then install from Google Play.",
+        if (t.group != null) "Join the group, opt in & install" to "Join the host’s Google Group with the Google account you use on Google Play: that gives you access right away. Then opt in and install."
+        else "Opt in & install" to "The host adds $playEmail to their tester list. Opt in with that Google account, then install from Google Play.",
         "Keep it installed $VERIFY_DAYS days" to "Open it now and then. More than 2 days without a check restarts the count.",
         "Get your credit" to "After $VERIFY_DAYS days in a row you’re verified and 1 credit lands in your balance.",
     )
@@ -305,6 +309,11 @@ private fun Journey(t: Table, step: Int) {
             steps.forEachIndexed { i, (title, body) ->
                 TimelineStep(i, step, title, body, last = i == steps.lastIndex) {
                     if (i == 2) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        t.group?.let { g ->
+                            Button(onClick = { context.open(groupUrl(g)) }) {
+                                Text("Join the group"); Spacer(Modifier.width(6.dp)); Icon(Glyph.External, null, Modifier.size(16.dp))
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { context.open(testingUrl(t.app.pkg)) }) {
                                 Text("Opt in"); Spacer(Modifier.width(6.dp)); Icon(Glyph.External, null, Modifier.size(16.dp))
@@ -313,7 +322,7 @@ private fun Journey(t: Table, step: Int) {
                                 Text("Install"); Spacer(Modifier.width(6.dp)); Icon(Glyph.External, null, Modifier.size(16.dp))
                             }
                         }
-                        TextButton(onClick = { Nav.go(Route.Settings) }) { Text("Different Google account? Change email") }
+                        if (t.group == null) TextButton(onClick = { Nav.go(Route.Settings) }) { Text("Different Google account? Change email") }
                     }
                 }
             }
@@ -373,8 +382,10 @@ private fun Testers(d: TableDetail) {
     val context = LocalContext.current
     val runner = rememberRunner()
     var removing by remember { mutableStateOf<Member?>(null) }
+    var editingGroup by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     val n = d.emails.size
+    val group = d.table.group
     Surface(shape = RoundedCornerShape(28.dp), color = c.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -387,11 +398,27 @@ private fun Testers(d: TableDetail) {
                     runner.run("Copied $n email${if (n == 1) "" else "s"}.") {}
                 }, enabled = n > 0) { Text("Copy emails") }
             }
+            // Google Group: one entry in Play Console instead of every email; testers let themselves in.
+            Surface(onClick = { editingGroup = true }, shape = RoundedCornerShape(16.dp), color = c.surfaceContainer) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Glyph.Users, null, Modifier.size(20.dp), tint = c.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(group ?: "Add a Google Group", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (group != null) "Add it to your closed test’s testers in Play Console. Testers join it themselves."
+                            else "Testers join it themselves: add one group in Play Console instead of every email.",
+                            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
+                }
+            }
             Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainer) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
                     Icon(Glyph.Users, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
                     Spacer(Modifier.width(10.dp))
-                    Text("Add the emails to your closed test’s tester list in Play Console. Each tester’s phone confirms the install daily; $VERIFY_DAYS days in a row verifies them.",
+                    Text((if (group != null) "Testers who don’t join the group: add their emails" else "Add the emails") + " to your closed test’s tester list in Play Console. Each tester’s phone confirms the install daily; $VERIFY_DAYS days in a row verifies them.",
                         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
             }
@@ -399,6 +426,10 @@ private fun Testers(d: TableDetail) {
             d.members.forEach { m -> MemberRow(m) { removing = m } }
         }
     }
+    if (editingGroup) EditDialog(
+        "Google Group", group.orEmpty(), "Group email or link", KeyboardType.Email,
+        "Let anyone join it. Leave empty to remove.", onDismiss = { editingGroup = false },
+    ) { v -> editingGroup = false; runner.run(if (v.isBlank()) "Group removed." else "Group saved.") { Db.setGroup(d.table.id, v) } }
     removing?.let { m ->
         AlertDialog(
             onDismissRequest = { removing = null },

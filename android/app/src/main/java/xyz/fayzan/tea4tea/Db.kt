@@ -13,6 +13,7 @@ data class AppInfo(val name: String, val pkg: String, val icon: String?, val cat
 data class Table(
     val id: String, val seats: Int, val filled: Int, val notes: String?, val createdAt: String, val ownerId: String,
     val app: AppInfo, val ownerName: String, val mine: Boolean, val myStatus: String?, val myStreak: String?,
+    val group: String? = null, // Google Group testers join for access (supabase/008_groups.sql)
 )
 data class Member(val userId: String, val status: String, val streak: String?, val name: String, val avatar: String)
 data class TableDetail(val table: Table, val members: List<Member>, val emails: List<String>)
@@ -22,6 +23,11 @@ data class MyTables(val joined: List<Table>, val hosting: List<Table>)
 
 const val VERIFY_DAYS = 14
 fun testingUrl(pkg: String) = "https://play.google.com/apps/testing/${URLEncoder.encode(pkg, "UTF-8")}"
+/** Join page of a Google Group, from its email (name@googlegroups.com, or name@domain for Workspace groups). */
+fun groupUrl(email: String): String {
+    val (name, domain) = email.split('@', limit = 2)
+    return if (domain == "googlegroups.com") "https://groups.google.com/g/$name" else "https://groups.google.com/a/$domain/g/$name"
+}
 fun listingUrl(pkg: String) = "https://play.google.com/store/apps/details?id=${URLEncoder.encode(pkg, "UTF-8")}"
 fun shortDate(iso: String): String = runCatching { OffsetDateTime.parse(iso).format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)) }.getOrDefault("")
 /** Days done in the current run: 0 until installed, 14 when verified. */
@@ -34,7 +40,7 @@ fun daysSince(iso: String?): Int = iso?.let { runCatching { Duration.between(Off
  */
 object Db {
     private const val REST = BuildConfig.SUPABASE_URL + "/rest/v1"
-    private const val TABLE_COLS = "id,seats,filled,notes,created_at,owner_id," +
+    private const val TABLE_COLS = "id,seats,filled,notes,group_email,created_at,owner_id," +
         "app:apps(name,package_name,icon_url,category,description),owner:profiles!tables_owner_id_fkey(display_name)"
 
     private fun uid() = Auth.user?.id ?: throw HttpError(401, "Please sign in again.")
@@ -111,6 +117,8 @@ object Db {
     /** Returns the credits refunded (seats nobody took). */
     fun deleteTable(tableId: String) = (rpc("delete_table", JSONObject().put("p_table", tableId)) as? Number)?.toInt() ?: 0
 
+    /** Host names a Google Group (email or groups.google.com link; the database normalizes it); blank clears it. */
+    fun setGroup(tableId: String, group: String) { rpc("set_table_group", JSONObject().put("p_table", tableId).put("p_group", group)) }
     fun reject(tableId: String, userId: String) { rpc("reject_member", JSONObject().put("p_table", tableId).put("p_user", userId)) }
 
     fun setName(name: String) {
@@ -142,5 +150,6 @@ object Db {
         mine = t.getString("owner_id") == me,
         myStatus = status,
         myStreak = streak,
+        group = t.str("group_email"),
     )
 }
