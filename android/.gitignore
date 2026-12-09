@@ -22,3 +22,6 @@ release/
 # OS
 .DS_Store
 Thumbs.db
+
+# Upload key credentials
+keystore.properties

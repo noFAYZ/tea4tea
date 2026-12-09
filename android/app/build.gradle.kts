@@ -24,7 +24,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 2
-        versionName = "0.2"
+        versionName = "1.0"
         buildConfigField("String", "SERVER_URL", "\"${providers.gradleProperty("tea4teaUrl").get()}\"")
         buildConfigField("String", "SUPABASE_URL", "\"${setting("supabaseUrl", "NEXT_PUBLIC_SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${setting("supabaseKey", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")}\"")
@@ -34,6 +34,17 @@ android {
     buildFeatures {
         buildConfig = true
         compose = true
+    }
+    // Upload key for Play: android/keystore.properties + upload.jks (both git-ignored; back them up).
+    val keystore = rootProject.file("keystore.properties").takeIf { it.exists() }
+        ?.readLines()?.filter { '=' in it }?.associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+    signingConfigs {
+        if (keystore != null) create("upload") {
+            storeFile = rootProject.file(keystore.getValue("storeFile"))
+            storePassword = keystore.getValue("storePassword")
+            keyAlias = keystore.getValue("keyAlias")
+            keyPassword = keystore.getValue("keyPassword")
+        }
     }
     buildTypes {
         // DEV = may talk to a dev server over http on the LAN, changeable in Settings → Developer.
@@ -47,9 +58,9 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             manifestPlaceholders["cleartext"] = "false"
             buildConfigField("boolean", "DEV", "false")
+            if (keystore != null) signingConfig = signingConfigs.getByName("upload")
         }
         // Exactly release (live server, no Developer settings, https only) but signed with the debug key: the APK to share.
-        // ponytail: signed with the local debug key; real releases need an upload key (signingConfigs) before Play.
         create("preview") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
