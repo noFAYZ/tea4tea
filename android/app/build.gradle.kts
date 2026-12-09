@@ -20,7 +20,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.tea4tea.android" // placeholder: pick the final id before the first Play upload (it can't change after)
+        applicationId = "xyz.fayzan.tea4tea" // the Play Store id: can never change after the first upload
         minSdk = 26
         targetSdk = 36
         versionCode = 2
