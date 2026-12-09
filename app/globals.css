@@ -229,6 +229,7 @@ md-outlined-text-field { width: 100%; }
   .welcome-copy { flex: 1; }
   .welcome-copy .row { flex-wrap: nowrap; gap: 8px; }
   .welcome .cups { width: 64px; position: absolute; top: 12px; right: 14px; }
+  .welcome .headline { padding-right: 68px; }
 }
 @media (max-width: 480px) { .nav md-text-button { display: none; } }
 
