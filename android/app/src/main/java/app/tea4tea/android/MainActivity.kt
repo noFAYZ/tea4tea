@@ -1,0 +1,258 @@
+package app.tea4tea.android
+
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.text.font.FontWeight
+import app.tea4tea.android.ui.Display
+import app.tea4tea.android.ui.Glyph
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.tea4tea.android.ui.BottomBar
+import app.tea4tea.android.ui.TAB_ROUTES
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.tea4tea.android.ui.AuthScreen
+import app.tea4tea.android.ui.Avatar
+import app.tea4tea.android.ui.Bus
+import app.tea4tea.android.ui.CreateTableScreen
+import app.tea4tea.android.ui.ErrorNote
+import app.tea4tea.android.ui.HomeScreen
+import app.tea4tea.android.ui.ImportScreen
+import app.tea4tea.android.ui.LocalSnack
+import app.tea4tea.android.ui.Nav
+import app.tea4tea.android.ui.ProfileScreen
+import app.tea4tea.android.ui.ProfileTab
+import app.tea4tea.android.ui.Route
+import app.tea4tea.android.ui.SettingsScreen
+import app.tea4tea.android.ui.TableScreen
+import app.tea4tea.android.ui.TablesScreen
+import app.tea4tea.android.ui.Tea4teaTheme
+import app.tea4tea.android.ui.WelcomeScreen
+import app.tea4tea.android.ui.rememberLoad
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Small UI preferences (theme). */
+object Prefs {
+    private lateinit var prefs: SharedPreferences
+    private val state = mutableStateOf("system")
+
+    /** "system" | "light" | "dark"; observable and saved. */
+    var theme: String
+        get() = state.value
+        set(v) { state.value = v; prefs.edit().putString("theme", v).apply() }
+
+    fun init(c: Context) {
+        prefs = c.getSharedPreferences("ui", Context.MODE_PRIVATE)
+        state.value = prefs.getString("theme", "system") ?: "system"
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    /** ?code=… from Google sign-in (tea4tea://auth), handled by the composition. */
+    private var authReturn by mutableStateOf<Intent?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Auth.init(applicationContext)
+        Api.init(applicationContext)
+        Prefs.init(applicationContext)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) authReturn = intent
+        setContent { Tea4teaTheme(Prefs.theme) { Root() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        authReturn = intent
+    }
+
+    @Composable
+    private fun Root() {
+        val snack = remember { SnackbarHostState() }
+        val user = Auth.user
+        LaunchedEffect(authReturn) {
+            val uri = authReturn?.data?.takeIf { it.scheme == "tea4tea" && it.host == "auth" } ?: return@LaunchedEffect
+            authReturn = null
+            val error = uri.getQueryParameter("error_description")
+                ?: uri.getQueryParameter("code")?.let { code -> runCatching { withContext(Dispatchers.IO) { Auth.exchange(code) } }.exceptionOrNull()?.message }
+            error?.let { snack.showSnackbar(it) }
+        }
+        CompositionLocalProvider(LocalSnack provides snack) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                if (user == null) Box(Modifier.fillMaxSize()) {
+                    AuthScreen {}
+                    SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+                } else Signed(user.id, snack)
+            }
+        }
+    }
+
+    @Composable
+    private fun Signed(userId: String, snack: SnackbarHostState) {
+        val context = LocalContext.current
+        val profile = rememberLoad("profile") { Db.profile() }
+        // Signed in = this phone verifies tests, unless the user turned it off in Settings.
+        LaunchedEffect(userId) {
+            withContext(Dispatchers.IO) {
+                if (Api.verifying && !Api.linkedTo(userId)) Api.disable(context, keepWanted = true)
+                if (Api.verifying) CheckInJob.ensureScheduled(context)
+                else if (Api.wanted) runCatching { Api.enable(context) }.onSuccess { Bus.changed() }
+            }
+        }
+        val p = profile.data
+        when {
+            p == null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                profile.error?.let { ErrorNote(it) { Bus.changed() } } ?: CircularProgressIndicator()
+            }
+            !p.onboarded -> WelcomeScreen(p.credits) { host ->
+                if (host) { ProfileTab.index = 2; Nav.tab(Route.Profile); Nav.go(Route.Import) } else Nav.tab(Route.Tables)
+            }
+            else -> Main(p.credits, snack)
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun Main(credits: Int, snack: SnackbarHostState) {
+        val route = Nav.top
+        val isTab = route in TAB_ROUTES
+        val canGoBack = Nav.stack.size > 1
+        BackHandler(enabled = canGoBack) { Nav.back() }
+        // The bar scrolls away with the page (not pinned over it) and comes back at the top.
+        val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+        LaunchedEffect(route) { bar.state.heightOffset = 0f; bar.state.contentOffset = 0f }
+        Scaffold(
+            modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = { if (isTab) Brand() else Text(titleOf(route)) },
+                    navigationIcon = {
+                        if (canGoBack) IconButton(onClick = { Nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                        else Surface(
+                            onClick = { ProfileTab.index = 0; Nav.tab(Route.Profile) }, Modifier.padding(start = 12.dp), shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        ) {
+                            Row(Modifier.padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Glyph.Coin, "Credits", Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("$credits", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    },
+                    actions = {
+                        if (route != Route.Settings) IconButton(onClick = { Nav.tab(Route.Settings) }) {
+                            Auth.user?.let { Avatar(it.name, it.picture, 32.dp) }
+                        }
+                    },
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.background),
+                    scrollBehavior = bar,
+                )
+            },
+            bottomBar = { if (isTab) BottomBar(route) },
+            snackbarHost = { SnackbarHost(snack) },
+        ) { pad ->
+            // Each screen keeps its scroll/tab state when you come back to it.
+            val saved = rememberSaveableStateHolder()
+            AnimatedContent(
+                targetState = route,
+                modifier = Modifier.padding(pad).fillMaxSize(),
+                transitionSpec = {
+                    val d = Nav.motion
+                    if (d == 0) fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    else (slideInHorizontally(tween(260)) { it * d / 6 } + fadeIn(tween(260))) togetherWith
+                        (slideOutHorizontally(tween(200)) { -it * d / 10 } + fadeOut(tween(160)))
+                },
+                label = "screen",
+            ) { r ->
+                saved.SaveableStateProvider(r.toString()) {
+                    when (r) {
+                        Route.Home -> HomeScreen()
+                        Route.Tables -> TablesScreen()
+                        Route.Profile -> ProfileScreen()
+                        is Route.Table -> TableScreen(r.id)
+                        is Route.NewTable -> CreateTableScreen(r.appId, credits)
+                        Route.Import -> ImportScreen()
+                        Route.Settings -> SettingsScreen()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Same lockup as the web header: the cups logo + "tea4tea" with an accent 4. */
+    @Composable
+    private fun Brand() = Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.logo), null, Modifier.height(28.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            buildAnnotatedString {
+                append("tea")
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("4") }
+                append("tea")
+            },
+            fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 22.sp, letterSpacing = (-0.4).sp,
+        )
+    }
+
+    private fun titleOf(r: Route) = when (r) {
+        Route.Home -> "tea4tea"
+        Route.Tables -> "Tables"
+        Route.Profile -> "My apps"
+        is Route.Table -> "Table"
+        is Route.NewTable -> "New table"
+        Route.Import -> "Add apps"
+        Route.Settings -> "Settings"
+    }
+}

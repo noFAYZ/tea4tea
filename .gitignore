@@ -1,0 +1,14 @@
+node_modules
+.next
+.env*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+
+# built companion app (android/), served for sideloading in dev
+/public/tea4tea.apk
+
+# OS / logs
+.DS_Store
+Thumbs.db
+*.log
