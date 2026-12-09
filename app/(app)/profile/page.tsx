@@ -54,7 +54,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
               <Icon slot="icon" name="external" size={18} />
             </md-text-button>
             <ConfirmAction
-              label="Remove" confirm="Remove app" action={deleteApp.bind(null, a.id)}
+              label="Remove app" icon="trash" confirm="Remove app" action={deleteApp.bind(null, a.id)}
               title={`Remove ${a.name}?`}
               body={a.tables
                 ? `Its ${a.tables > 1 ? `${a.tables} tables are` : 'table is'} deleted too: testers lose their progress, and seats nobody took come back as credits. You can add the app again from Google Play.`

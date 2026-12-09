@@ -1,19 +1,21 @@
 'use client'
+import { useState, useTransition } from 'react'
 import { APP_CATEGORIES, GAME_CATEGORIES, categoryLabel } from '@/utils/categories'
 import { setAppCategory } from '../actions'
 
-// Native select that saves on change. Play's API has no category, so owners set it here (or it's scraped when live).
+// Saves on change. Controlled, not a <form action>: React resets a form after its action, which snapped the
+// select back to the old category. Play's API has no category, so owners set it here (or it's scraped when live).
 export default function CategorySelect({ id, value }: { id: string; value: string | null }) {
+  const [category, setCategory] = useState(value ?? '')
+  const [saving, start] = useTransition()
   return (
-    <form action={setAppCategory.bind(null, id)}>
-      <select
-        className="select" name="category" defaultValue={value ?? ''} aria-label="App category"
-        onChange={e => e.currentTarget.form?.requestSubmit()}
-      >
-        <option value="" disabled>Choose category…</option>
-        <optgroup label="Apps">{APP_CATEGORIES.map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}</optgroup>
-        <optgroup label="Games">{GAME_CATEGORIES.map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}</optgroup>
-      </select>
-    </form>
+    <select
+      className="select" value={category} aria-label="App category" aria-busy={saving}
+      onChange={e => { const c = e.target.value; setCategory(c); start(() => setAppCategory(id, c)) }}
+    >
+      <option value="" disabled>Choose category…</option>
+      <optgroup label="Apps">{APP_CATEGORIES.map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}</optgroup>
+      <optgroup label="Games">{GAME_CATEGORIES.map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}</optgroup>
+    </select>
   )
 }

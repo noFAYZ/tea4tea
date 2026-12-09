@@ -1,16 +1,18 @@
 'use client'
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Icon } from '@/app/icons'
+import { Icon, type IconName } from '@/app/icons'
 
 /** Text button that opens a confirm dialog; confirming submits the (server) action. */
-export function ConfirmAction({ label, title, body, confirm, action }: {
-  label: string; title: string; body: string; confirm: string; action: () => Promise<void>
+export function ConfirmAction({ label, title, body, confirm, action, icon }: {
+  label: string; title: string; body: string; confirm: string; action: () => Promise<void>; icon?: IconName
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   return (
     <>
-      <md-text-button type="button" onClick={() => ref.current?.showModal()}>{label}</md-text-button>
+      {icon
+        ? <button type="button" className="info-btn danger" aria-label={label} title={label} onClick={() => ref.current?.showModal()}><Icon name={icon} size={20} /></button>
+        : <md-text-button type="button" onClick={() => ref.current?.showModal()}>{label}</md-text-button>}
       <dialog ref={ref} className="sheet">
         <form action={action} onSubmit={() => ref.current?.close()}>
           <h2>{title}</h2>

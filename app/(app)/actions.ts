@@ -100,8 +100,7 @@ export async function finishOnboarding(goal: 'host' | 'test') {
   redirect(goal === 'host' ? '/profile?tab=apps&import=1' : '/home')
 }
 
-export async function setAppCategory(id: string, form: FormData) {
-  const category = form.get('category')
+export async function setAppCategory(id: string, category: string) {
   if (!isCategory(category)) return
   // RLS + column grant: only the owner, and only this column (supabase/003_app_details.sql).
   await (await createClient()).from('apps').update({ category }).eq('id', id)

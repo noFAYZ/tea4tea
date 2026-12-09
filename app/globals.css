@@ -642,6 +642,8 @@ img.app-icon { object-fit: cover; box-shadow: none; background: var(--md-sys-col
 }
 .info-btn:hover { background: var(--md-sys-color-surface-container-highest); }
 .info-btn:focus-visible { outline: 2px solid var(--md-sys-color-primary); }
+.info-btn.danger { color: var(--md-sys-color-error); margin-left: auto; }
+.info-btn.danger:hover { background: var(--md-sys-color-error-container); }
 .info-pop {
   width: min(340px, calc(100vw - 32px)); padding: 16px 18px; border: 0; border-radius: 16px;
   font-size: 13.5px; line-height: 1.5;
