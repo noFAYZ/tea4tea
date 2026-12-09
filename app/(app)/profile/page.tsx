@@ -26,15 +26,14 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   return (
     <main className="page">
       <h1 className="sr-only">My apps</h1>
-      <div className="tab-row">
-        <nav className="seg" aria-label="My apps sections">
+      <div className="tab-row center">
+        <nav className="seg center" aria-label="My apps sections">
           {(Object.keys(TABS) as Tab[]).map(k => (
             <Link key={k} href={k === 'testing' ? '/profile' : `/profile?tab=${k}`} scroll={false} aria-current={k === tab ? 'page' : undefined}>
               {TABS[k]}<span>{counts[k]}</span>
             </Link>
           ))}
         </nav>
-        {tab === 'testing' && <md-text-button href="/tables">Find tables</md-text-button>}
         {tab === 'hosting' && <md-filled-tonal-button href="/tables/new" has-icon><Icon slot="icon" name="plus" />New table</md-filled-tonal-button>}
         {tab === 'apps' && <md-filled-tonal-button href={IMPORT_HREF} has-icon><Icon slot="icon" name="plus" />Add apps</md-filled-tonal-button>}
       </div>
