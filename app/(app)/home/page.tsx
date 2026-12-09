@@ -30,7 +30,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
             <md-outlined-button href="/tables/new">Host a table</md-outlined-button>
           </div>
         </div>
-        <Image src={logo} alt="" className="cups" sizes="280px" />
+        <Image src={logo} alt="" className="cups" sizes="128px" />
       </section>
 
       <TabPanels
