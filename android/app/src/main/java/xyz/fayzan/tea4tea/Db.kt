@@ -16,6 +16,7 @@ data class Table(
     val group: String? = null, // Google Group testers join for access (supabase/008_groups.sql)
     // My sub-steps (supabase/010_steps.sql); lastSeen = last phone check that saw it installed, null = self-reported.
     val myGroup: Boolean = false, val myOptin: Boolean = false, val myLastSeen: String? = null,
+    val hostTests: Int = 0, // apps the host is testing for others (supabase/014_credits.sql host_giving)
 )
 data class Member(
     val userId: String, val status: String, val streak: String?, val name: String, val avatar: String,
@@ -23,7 +24,13 @@ data class Member(
 )
 data class TableDetail(val table: Table, val members: List<Member>, val emails: List<String>)
 data class MyApp(val id: String, val app: AppInfo, val shortDescription: String?, val tables: Int)
-data class Profile(val name: String, val credits: Int, val onboarded: Boolean, val playEmail: String?)
+/** [pending]: tests in progress, each +1 credit once it reaches day 14. */
+/** Settings → Your stats (supabase/015_stats.sql my_stats). [weeks]: last 8, oldest first: (Monday, in, out). */
+data class Stats(
+    val credits: Int, val earned: Int, val bonus: Int, val spent: Int, val testsVerified: Int, val testsActive: Int,
+    val tables: Int, val seats: Int, val filled: Int, val weeks: List<Triple<String, Int, Int>>,
+)
+data class Profile(val name: String, val credits: Int, val onboarded: Boolean, val playEmail: String?, val pending: Int = 0)
 data class MyTables(val joined: List<Table>, val hosting: List<Table>)
 // Chat (supabase/011_messages.sql): you can reach people you share a table with, who wrote to you, or your contacts.
 data class Person(val id: String, val name: String, val avatar: String?)
@@ -88,7 +95,17 @@ object Db {
     fun profile(): Profile {
         val p = rows("profiles?id=eq.${uid()}&select=display_name,credits,onboarded_at,play_email").firstOrNull()
             ?: throw HttpError(404, "Profile not found. Run the database setup (supabase/schema.sql).")
-        return Profile(p.str("display_name").orEmpty(), p.optInt("credits"), p.str("onboarded_at") != null, p.str("play_email"))
+        val pending = rows("table_members?user_id=eq.${uid()}&status=eq.installed&select=table_id").size
+        return Profile(p.str("display_name").orEmpty(), p.optInt("credits"), p.str("onboarded_at") != null, p.str("play_email"), pending)
+    }
+
+    fun stats(): Stats {
+        val s = rpc("my_stats", JSONObject()) as JSONObject
+        return Stats(
+            s.optInt("credits"), s.optInt("earned"), s.optInt("bonus"), s.optInt("spent"), s.optInt("tests_verified"), s.optInt("tests_active"),
+            s.optInt("tables"), s.optInt("seats"), s.optInt("filled"),
+            (s.optJSONArray("weeks") ?: JSONArray()).objects().map { Triple(it.getString("week"), it.optInt("in"), it.optInt("out")) },
+        )
     }
 
     /** Newest 100 tables + my membership status on each. */
@@ -96,9 +113,10 @@ object Db {
         val me = uid()
         val status = rows("table_members?user_id=eq.$me&select=table_id,status,streak_start")
             .associateBy { it.getString("table_id") }
+        val gives = (rpc("host_giving", JSONObject()) as? JSONArray ?: JSONArray()).objects().associate { it.getString("user_id") to it.optInt("tests") }
         return rows("tables?select=$TABLE_COLS&order=created_at.desc&limit=100").map {
             val m = status[it.getString("id")]
-            table(it, me, m?.str("status"), m?.str("streak_start"))
+            table(it, me, m?.str("status"), m?.str("streak_start")).copy(hostTests = gives[it.getString("owner_id")] ?: 0)
         }
     }
 

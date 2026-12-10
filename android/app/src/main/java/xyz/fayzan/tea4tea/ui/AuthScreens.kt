@@ -238,7 +238,8 @@ fun WelcomeScreen(credits: Int, onDone: (host: Boolean) -> Unit) {
         Spacer(Modifier.height(16.dp))
         Text("WELCOME, ${first.uppercase()}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("What brings you to the table?", style = MaterialTheme.typography.headlineLarge)
-        Text("You start with $credits credits. Pick one to begin, you can always do both.",
+        Text(if (credits > 0) "You start with $credits credits. Pick one to begin, you can always do both."
+            else "Test apps to earn credits: +1 for each test that reaches day 14. Then spend them on testers for yours.",
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         tea?.let { (id, app) ->

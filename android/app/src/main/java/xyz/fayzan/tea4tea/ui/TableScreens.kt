@@ -105,7 +105,10 @@ fun HomeScreen() {
                 }
             }
             load.error?.let { item { Box(Modifier.padding(horizontal = 16.dp)) { ErrorNote(it) { Bus.changed() } } } }
-            val list = all.filter { inTab(tab, it) }
+            // Open: seats left first, then hosts who test others' apps the most (giving back gets your table seen).
+            val list = all.filter { inTab(tab, it) }.let { l ->
+                if (tab == 0) l.sortedWith(compareByDescending<Table> { it.filled < it.seats }.thenByDescending { it.hostTests }) else l
+            }
             when {
                 load.data == null -> items(3) { Box(Modifier.padding(horizontal = 16.dp)) { Skeleton() } }
                 list.isEmpty() -> item {
@@ -138,10 +141,6 @@ private fun Welcome(greeting: String, first: String) {
                 Text("$first.", style = MaterialTheme.typography.headlineMedium, fontStyle = FontStyle.Italic, color = c.primary)
             }
             Image(painterResource(R.drawable.logo), null, Modifier.width(68.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { HomeTab.index = 0 }, Modifier.weight(1f)) { Text("Find a table") }
-            OutlinedButton(onClick = { Nav.go(Route.NewTable()) }, Modifier.weight(1f)) { Text("Host a table") }
         }
     }
 }

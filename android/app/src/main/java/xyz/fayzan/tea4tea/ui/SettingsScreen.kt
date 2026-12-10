@@ -41,6 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -88,36 +95,33 @@ fun SettingsScreen() {
     // Which dialog is open: name | email | password | server | disconnect | signout | delete
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item(key = "me") {
-            Surface(shape = RoundedCornerShape(28.dp), color = c.surfaceContainerLow) {
-                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(user.name, user.picture, 60.dp)
+            Surface(shape = RoundedCornerShape(28.dp), color = c.surfaceContainerLow, onClick = { editing = "name" }, enabled = idle) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(user.name, user.picture, 56.dp)
                     Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.weight(1f)) {
                         Text(user.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(user.email, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.size(4.dp))
-                        Pill(if (user.provider == "email") "Email & password" else "Google account", Tone.Neutral, Glyph.Shield)
                     }
-                    IconButton(onClick = { editing = "name" }, enabled = idle) { Icon(Glyph.Edit, "Edit name", Modifier.size(20.dp)) }
+                    Icon(Glyph.Edit, "Edit name", Modifier.size(20.dp), tint = c.onSurfaceVariant)
                 }
             }
         }
 
+        item(key = "stats") { StatsCard() }
+
         item(key = "phone") {
-            Group("This phone") {
+            Group("Verification") {
                 SettingRow(
-                    Glyph.Phone, "Verify my tests",
-                    if (verifying) "On · checks your table apps about twice a day" else "Off · your installs can’t be verified",
+                    Glyph.Phone, "Verify my tests", if (verifying) "On" else "Off",
                     enabled = idle, onClick = { toggleVerify(runner, context, !verifying) },
-                ) {
-                    Switch(checked = verifying, enabled = idle, onCheckedChange = { toggleVerify(runner, context, it) })
-                }
+                ) { Switch(checked = verifying, enabled = idle, onCheckedChange = { toggleVerify(runner, context, it) }) }
                 if (verifying) {
                     Divider()
-                    SettingRow(Glyph.Clock, "Last check", if (checked == 0L) "Not checked yet" else DateUtils.getRelativeTimeSpanString(checked).toString()) {
-                        FilledTonalButton(onClick = { runner.run("Checked.") { Api.checkIn(context) } }, enabled = idle) { Text(if (runner.busy) "Checking…" else "Check now") }
+                    SettingRow(Glyph.Clock, "Last check", if (checked == 0L) "Never" else DateUtils.getRelativeTimeSpanString(checked).toString()) {
+                        TextButton(onClick = { runner.run("Checked.") { Api.checkIn(context) } }, enabled = idle) { Text(if (runner.busy) "Checking…" else "Check now") }
                     }
                     if (rows.isNotEmpty()) Column(
                         Modifier.fillMaxWidth().padding(start = 70.dp, end = 16.dp, bottom = 12.dp),
@@ -133,10 +137,7 @@ fun SettingsScreen() {
                     }
                 }
                 Divider()
-                SettingRow(
-                    Icons.Filled.Email, "Play Store email", profile?.playEmail ?: "Same as sign-in · ${user.email}",
-                    enabled = idle, onClick = { editing = "email" },
-                )
+                SettingRow(Icons.Filled.Email, "Play Store email", profile?.playEmail ?: user.email, enabled = idle, onClick = { editing = "email" })
             }
         }
 
@@ -147,39 +148,30 @@ fun SettingsScreen() {
                 when {
                     s == null -> if (play.error == null) SettingRow(null, "Checking…", null, leading = { PlayLogoTile() })
                     s.connected -> {
-                        SettingRow(null, "Connected", s.email + (s.since?.let { " · since ${shortDate(it)}" } ?: ""), leading = { PlayLogoTile() }) {
+                        SettingRow(null, s.email ?: "Connected", if (s.email != null) "Connected" else null, leading = { PlayLogoTile() }) {
                             Box(Modifier.size(10.dp).background(Color(0xFF34A853), RoundedCornerShape(50)))
                         }
                         Divider()
-                        SettingRow(Icons.Filled.Add, "Add apps", "Import icon, category and description", enabled = idle, onClick = { Nav.go(Route.Import) })
+                        SettingRow(Icons.Filled.Add, "Add apps", null, enabled = idle, onClick = { Nav.go(Route.Import) })
                         Divider()
-                        SettingRow(Glyph.Close, "Disconnect", "Your apps and tables stay", danger = true, enabled = idle, onClick = { editing = "disconnect" })
+                        SettingRow(Glyph.Close, "Disconnect", null, danger = true, enabled = idle, onClick = { editing = "disconnect" })
                     }
                     else -> {
-                        SettingRow(null, "Not connected", "Connect the Google account that owns your apps", leading = { PlayLogoTile() })
-                        Box(Modifier.padding(horizontal = 16.dp)) { PlayApisNote() }
-                        SettingRow(
-                            Icons.Filled.Add, if (playConnect.busy) "Connecting…" else "Connect Google Play", "Choose the account and allow access",
-                            enabled = !playConnect.busy, onClick = playConnect.start,
-                        )
+                        SettingRow(null, "Not connected", null, leading = { PlayLogoTile() }) {
+                            FilledTonalButton(onClick = playConnect.start, enabled = !playConnect.busy) { Text(if (playConnect.busy) "Connecting…" else "Connect") }
+                        }
+                        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { PlayApisNote() }
                     }
                 }
             }
         }
 
         item(key = "look") {
-            Group("Appearance") {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RowIcon(Glyph.Sun)
-                        Spacer(Modifier.width(14.dp))
-                        Text("Theme", style = MaterialTheme.typography.titleSmall)
-                    }
-                    val modes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        modes.forEachIndexed { i, (id, label) ->
-                            SegmentedButton(Prefs.theme == id, { Prefs.theme = id }, SegmentedButtonDefaults.itemShape(i, modes.size)) { Text(label) }
-                        }
+            Group("Theme") {
+                val modes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(12.dp)) {
+                    modes.forEachIndexed { i, (id, label) ->
+                        SegmentedButton(Prefs.theme == id, { Prefs.theme = id }, SegmentedButtonDefaults.itemShape(i, modes.size)) { Text(label) }
                     }
                 }
             }
@@ -187,25 +179,19 @@ fun SettingsScreen() {
 
         item(key = "account") {
             Group("Account") {
-                SettingRow(Icons.Filled.Lock, if (user.provider == "email") "Change password" else "Set a password", "At least 8 characters", enabled = idle, onClick = { editing = "password" })
+                SettingRow(Icons.Filled.Lock, if (user.provider == "email") "Change password" else "Set a password", null, enabled = idle, onClick = { editing = "password" })
                 Divider()
                 SettingRow(Glyph.Shield, "Privacy policy", null, onClick = { context.open(Api.webPage("/privacy")) })
                 Divider()
                 SettingRow(Glyph.External, "Terms of service", null, onClick = { context.open(Api.webPage("/terms")) })
-            }
-        }
-
-        if (BuildConfig.DEV) item(key = "dev") {
-            Group("Developer") {
-                SettingRow(Icons.Filled.Build, "tea4tea server", Api.server, enabled = idle, onClick = { editing = "server" })
-            }
-        }
-
-        item(key = "danger") {
-            Group(null) {
-                SettingRow(Glyph.Logout, "Sign out", "This phone stops verifying until you sign in again", danger = true, enabled = idle, onClick = { editing = "signout" })
+                if (BuildConfig.DEV) {
+                    Divider()
+                    SettingRow(Icons.Filled.Build, "tea4tea server", Api.server, enabled = idle, onClick = { editing = "server" })
+                }
                 Divider()
-                SettingRow(Glyph.Trash, "Delete account", "Erase your account, apps, tables and credits", danger = true, enabled = idle, onClick = { editing = "delete" })
+                SettingRow(Glyph.Logout, "Sign out", null, danger = true, enabled = idle, onClick = { editing = "signout" })
+                Divider()
+                SettingRow(Glyph.Trash, "Delete account", null, danger = true, enabled = idle, onClick = { editing = "delete" })
             }
         }
 
@@ -366,3 +352,95 @@ private fun Confirm(title: String, body: String, action: String, onDismiss: () -
     confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = MaterialTheme.colorScheme.error) } },
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 )
+
+// ── Your stats: four tiles + credits per week ──
+@Composable
+private fun StatsCard() {
+    val load = rememberLoad("stats") { Db.stats() }
+    val s = load.data
+    val c = MaterialTheme.colorScheme
+    Group("Your stats") {
+        when {
+            s == null && load.error != null -> Box(Modifier.padding(12.dp)) { ErrorNote(load.error.orEmpty()) { Bus.changed() } }
+            s == null -> Skeleton(220.dp, Modifier.fillMaxWidth().padding(12.dp))
+            else -> Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("${s.credits}", "balance", Modifier.weight(1f), Color(0xFFD9F46A), Color(0xFF243000))
+                    StatTile("${s.earned}", "earned", Modifier.weight(1f))
+                    StatTile("${s.spent}", "spent", Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("${s.testsVerified}", "tests done", Modifier.weight(1f))
+                    StatTile("${s.testsActive}", "testing now", Modifier.weight(1f))
+                    StatTile("${s.filled}/${s.seats}", "seats filled", Modifier.weight(1f))
+                }
+                WeeksChart(s.weeks)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(value: String, label: String, modifier: Modifier, bg: Color = MaterialTheme.colorScheme.surfaceContainer, fg: Color = MaterialTheme.colorScheme.onSurface) {
+    Surface(modifier, shape = RoundedCornerShape(18.dp), color = bg, contentColor = fg) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = .72f), maxLines = 1)
+        }
+    }
+}
+
+/** Credits in (up, blue) and out (down, orange) per week. Colours checked for colour-blind contrast, light and dark steps
+ *  (same pair as the web, app/globals.css .credit-chart). Tap a week to read its numbers. */
+@Composable
+private fun WeeksChart(weeks: List<Triple<String, Int, Int>>) {
+    val c = MaterialTheme.colorScheme
+    val dark = c.surface.luminance() < .5f
+    val inC = if (dark) Color(0xFF338CED) else Color(0xFF257DE0)
+    val outC = if (dark) Color(0xFFD9782F) else Color(0xFFC2681F)
+    val max = maxOf(1, weeks.maxOfOrNull { maxOf(it.second, it.third) } ?: 0)
+    var picked by remember(weeks) { mutableStateOf(weeks.lastIndex) }
+    val label = { iso: String -> runCatching { java.time.LocalDate.parse(iso).format(java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.ENGLISH)) }.getOrDefault(iso) }
+    Surface(shape = RoundedCornerShape(18.dp), color = c.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Credits per week", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Box(Modifier.size(10.dp).background(inC, RoundedCornerShape(3.dp))); Text(" In  ", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+                Box(Modifier.size(10.dp).background(outC, RoundedCornerShape(3.dp))); Text(" Out", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+            }
+            if (weeks.all { it.second == 0 && it.third == 0 }) {
+                Text("No credit activity in the last 8 weeks.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                return@Column
+            }
+            val hl = c.onSurface.copy(alpha = .06f)
+            val base = c.outlineVariant
+            androidx.compose.foundation.Canvas(
+                Modifier.fillMaxWidth().height(120.dp).pointerInput(weeks) {
+                    detectTapGestures { o -> picked = (o.x / (size.width / weeks.size)).toInt().coerceIn(0, weeks.lastIndex) }
+                },
+            ) {
+                val slot = size.width / weeks.size
+                val bw = minOf(22.dp.toPx(), slot * .55f)
+                val mid = size.height / 2
+                val half = mid - 2.dp.toPx()
+                val r = CornerRadius(4.dp.toPx())
+                weeks.forEachIndexed { i, (_, inN, outN) ->
+                    val x = i * slot + (slot - bw) / 2
+                    if (i == picked) drawRoundRect(hl, Offset(i * slot, 0f), Size(slot, size.height), CornerRadius(8.dp.toPx()))
+                    val up = inN / max.toFloat() * half
+                    val dn = outN / max.toFloat() * half
+                    // data ends rounded, baseline end square: draw rounded then square off the baseline side
+                    if (up > 0) { drawRoundRect(inC, Offset(x, mid - 1.dp.toPx() - up), Size(bw, up), r); drawRect(inC, Offset(x, mid - 1.dp.toPx() - minOf(up, r.y)), Size(bw, minOf(up, r.y))) }
+                    if (dn > 0) { drawRoundRect(outC, Offset(x, mid + 1.dp.toPx()), Size(bw, dn), r); drawRect(outC, Offset(x, mid + 1.dp.toPx()), Size(bw, minOf(dn, r.y))) }
+                }
+                drawLine(base, Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
+            }
+            weeks.getOrNull(picked)?.let { (w, inN, outN) ->
+                Text(
+                    "${if (picked == weeks.lastIndex) "This week" else "Week of ${label(w)}"} · +$inN in · −$outN out",
+                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

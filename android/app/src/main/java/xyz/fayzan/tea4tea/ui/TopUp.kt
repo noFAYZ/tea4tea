@@ -47,7 +47,7 @@ private val PACKS = listOf(Pack(12, 10, 12, "Popular"), Pack(30, 20, null, "Best
 /** Balance + credit packs. ponytail: buying is "soon"; selling credits in-app on Play needs Play Billing. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TopUpSheet(credits: Int, onDismiss: () -> Unit) {
+fun TopUpSheet(credits: Int, pending: Int, onDismiss: () -> Unit) {
     val c = MaterialTheme.colorScheme
     var pick by rememberSaveable { mutableIntStateOf(0) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -61,6 +61,10 @@ fun TopUpSheet(credits: Int, onDismiss: () -> Unit) {
                     Text("$credits", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text("credits", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                 }
+            }
+            if (pending > 0) Surface(Modifier.padding(top = 14.dp).fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = c.surfaceContainerHigh) {
+                Text("+$pending on the way · each lands when its test reaches day 14", Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -33,6 +33,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -205,25 +207,24 @@ class MainActivity : ComponentActivity() {
             !p.onboarded -> WelcomeScreen(p.credits) { host ->
                 if (host) { ProfileTab.index = 2; Nav.tab(Route.Profile); Nav.go(Route.Import) } else Nav.tab(Route.Home)
             }
-            else -> Main(p.credits, snack)
+            else -> Main(p.credits, p.pending, snack)
         }
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    private fun Main(credits: Int, snack: SnackbarHostState) {
+    private fun Main(credits: Int, pending: Int, snack: SnackbarHostState) {
         val route = Nav.top
         val isTab = route in TAB_ROUTES
         val canGoBack = Nav.stack.size > 1
         BackHandler(enabled = canGoBack) { Nav.back() }
-        // The bar scrolls away with the page (not pinned over it) and comes back at the top.
-        val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-        LaunchedEffect(route) { bar.state.heightOffset = 0f; bar.state.contentOffset = 0f }
+        // Pinned: the bar never hides (a collapsed bar could get stuck after Back on a short page); it tints as the page scrolls.
+        val bar = TopAppBarDefaults.pinnedScrollBehavior()
         var topUp by remember { mutableStateOf(false) }
         // Unread chat messages for the top bar; a slow poll keeps it fresh (chat screens poll faster).
         val unread = rememberLoad("unread", poll = true) { Db.unread() }.data ?: 0
         Poll(30_000)
-        if (topUp) TopUpSheet(credits) { topUp = false }
+        if (topUp) TopUpSheet(credits, pending) { topUp = false }
         Scaffold(
             modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
             topBar = {
@@ -239,6 +240,7 @@ class MainActivity : ComponentActivity() {
                                 Icon(Glyph.Coin, "Credits", Modifier.size(18.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text("$credits", fontWeight = FontWeight.Bold)
+                                if (pending > 0) Text(" +$pending", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { contentDescription = "$pending pending" })
                             }
                         }
                     },

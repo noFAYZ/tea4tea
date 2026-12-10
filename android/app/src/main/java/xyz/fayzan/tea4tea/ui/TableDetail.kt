@@ -133,12 +133,11 @@ fun TableScreen(id: String) {
             ) {
                 load.error?.let { item { ErrorNote(it) { Bus.changed() } } }
                 when {
-                    d == null && load.loading -> { item { Skeleton(280.dp) }; item { Skeleton(84.dp) }; item { Skeleton(300.dp) } }
+                    d == null && load.loading -> { item { Skeleton(210.dp) }; item { Skeleton(300.dp) } }
                     d == null -> if (load.error == null) item { Empty("Table not found", "It may have been removed.", "Back to tables") { Nav.tab(Route.Home) } }
                     else -> {
                         val tb = d.table
-                        item { Hero(tb) }
-                        item { StatStrip(d) }
+                        item { Header(d) }
                         if (tb.mine) { item { Access(tb) }; item { Testers(d) } }
                         else {
                             tb.myStatus?.let { s -> item { YourTest(s, tb.myStreak, tb.myLastSeen) } }
@@ -156,94 +155,70 @@ fun TableScreen(id: String) {
     }
 }
 
-// ── Hero: gradient stage with the app front and centre ──
+// ── Header: one compact card. App row, three fact tiles, then actions ──
 @Composable
-private fun Hero(t: Table) {
+private fun Header(d: TableDetail) {
+    val t = d.table
     val c = MaterialTheme.colorScheme
     val context = LocalContext.current
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))
-            .background(Brush.verticalGradient(listOf(c.primaryContainer, c.surfaceContainerLow))),
-    ) {
-        // Soft decorative blobs
-        Box(Modifier.size(220.dp).offset((-70).dp, (-90).dp).background(c.tertiaryContainer.copy(alpha = .55f), CircleShape))
-        Box(Modifier.size(150.dp).align(Alignment.TopEnd).offset(50.dp, (-30).dp).background(c.primary.copy(alpha = .12f), CircleShape))
-        Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            AppIcon(t.app.name, t.app.pkg, t.app.icon, 88.dp, ring = c.primaryContainer)
-            Spacer(Modifier.height(12.dp))
-            Category(t.app.category)
-            Text(t.app.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(t.ownerName, null, 20.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "${if (t.mine) "Your table" else "by ${t.ownerName}"} · opened ${shortDate(t.createdAt)}",
-                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (t.mine) Pill("Hosting", Tone.Primary)
-                if (!t.mine && t.myStatus != null) AssistChip(
-                    onClick = { Nav.go(Route.Chat(t.ownerId)) }, label = { Text("Message host") },
-                    leadingIcon = { Icon(Glyph.Chat, null, Modifier.size(16.dp)) }, shape = CircleShape, border = null,
-                    colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .7f)),
-                )
-                LinkChip("Google Play") { context.open(listingUrl(t.app.pkg)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LinkChip(label: String, onClick: () -> Unit) = AssistChip(
-    onClick = onClick,
-    label = { Text(label) },
-    trailingIcon = { Icon(Glyph.External, null, Modifier.size(16.dp)) },
-    shape = CircleShape,
-    colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .7f)),
-    border = null,
-)
-
-// ── Stat strip (Play-store style): three facts separated by hairlines ──
-@Composable
-private fun StatStrip(d: TableDetail) {
-    val t = d.table
     val left = t.seats - t.filled
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 14.dp)) {
-            if (t.mine) {
-                Stat("${t.filled}/${t.seats}", "seats taken", null, Modifier.weight(1f))
-                Hairline()
-                Stat("${d.members.count { it.status == "installed" }}", "testing", Glyph.Phone, Modifier.weight(1f))
-                Hairline()
-                Stat("${d.members.count { it.status == "verified" }}", "verified", Icons.Filled.Check, Modifier.weight(1f))
-            } else {
-                Stat("+1", "when verified", Glyph.Coin, Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
-                Hairline()
-                Stat(if (left > 0) "$left" else "Full", if (left > 0) "of ${t.seats} seats left" else "${t.seats} seats", Glyph.Users, Modifier.weight(1f))
-                Hairline()
-                Stat("$VERIFY_DAYS", "days to verify", Glyph.Clock, Modifier.weight(1f))
+    Surface(shape = RoundedCornerShape(28.dp), color = c.surfaceContainerLow) {
+        Column(
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(c.primaryContainer.copy(alpha = .45f), Color.Transparent)))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(t.app.name, t.app.pkg, t.app.icon, 64.dp, ring = c.surfaceContainerLow)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Category(t.app.category)
+                    Text(t.app.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${if (t.mine) "Your table" else "by ${t.ownerName}"} · ${shortDate(t.createdAt)}",
+                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (t.mine) { Spacer(Modifier.width(8.dp)); Pill("Hosting", Tone.Primary) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (t.mine) {
+                    Fact("${t.filled}/${t.seats}", "seats", Glyph.Users, Modifier.weight(1f))
+                    Fact("${d.members.count { it.status == "installed" }}", "testing", Glyph.Phone, Modifier.weight(1f))
+                    Fact("${d.members.count { it.status == "verified" }}", "verified", Icons.Filled.Check, Modifier.weight(1f))
+                } else {
+                    Fact("+1", "credit", Glyph.Coin, Modifier.weight(1f), c.tertiaryContainer, c.onTertiaryContainer)
+                    Fact(if (left > 0) "$left" else "Full", if (left > 0) "seats left" else "no seats", Glyph.Users, Modifier.weight(1f))
+                    Fact("$VERIFY_DAYS", "days", Glyph.Clock, Modifier.weight(1f))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!t.mine) FilledTonalButton(onClick = { Nav.go(Route.Chat(t.ownerId)) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Icon(Glyph.Chat, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Message host", maxLines = 1)
+                }
+                OutlinedButton(onClick = { context.open(listingUrl(t.app.pkg)) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Text("Google Play", maxLines = 1); Spacer(Modifier.width(6.dp)); Icon(Glyph.External, null, Modifier.size(16.dp))
+                }
             }
         }
     }
 }
 
+/** A small fact tile: icon + value, label under it. */
 @Composable
-private fun Hairline() = VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
-
-@Composable
-private fun Stat(value: String, label: String, icon: ImageVector?, modifier: Modifier, tint: Color = MaterialTheme.colorScheme.onSurface) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            icon?.let { Icon(it, null, Modifier.size(18.dp), tint = tint); Spacer(Modifier.width(4.dp)) }
-            Text(value, style = MaterialTheme.typography.headlineSmall, color = tint)
+private fun Fact(
+    value: String, label: String, icon: ImageVector, modifier: Modifier,
+    bg: Color = MaterialTheme.colorScheme.surfaceContainer, fg: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Surface(modifier, shape = RoundedCornerShape(18.dp), color = bg, contentColor = fg) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            Text(label, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = .7f), maxLines = 1)
         }
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1)
     }
 }
 

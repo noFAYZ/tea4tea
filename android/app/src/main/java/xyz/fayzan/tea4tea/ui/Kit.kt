@@ -156,7 +156,8 @@ class Load<T>(val data: T?, val error: String?, val loading: Boolean)
 
 // ponytail: unbounded, but it only holds a handful of screens' rows; cleared on sign-out.
 private val loadCache = HashMap<String, Any?>()
-fun clearLoadCache() = loadCache.clear()
+private val loadedAt = HashMap<String, Long>()
+fun clearLoadCache() { loadCache.clear(); loadedAt.clear() }
 
 /** Runs [fetch] off the main thread on first show and whenever [Bus.version] changes (and on [Poll] ticks when [poll]).
  *  [key] names the data (per user). */
@@ -164,11 +165,20 @@ fun clearLoadCache() = loadCache.clear()
 @Composable
 fun <T> rememberLoad(key: String, poll: Boolean = false, fetch: () -> T): Load<T> {
     val k = "${Auth.user?.id}:$key"
-    val state = produceState(Load(loadCache[k] as T?, null, true), Bus.version, if (poll) Bus.polled else 0, k) {
-        value = Load(value.data ?: loadCache[k] as T?, null, true)
+    val born = remember(k) { Bus.version to Bus.polled }
+    val state = produceState(Load(loadCache[k] as T?, null, loadCache[k] == null), Bus.version, if (poll) Bus.polled else 0, k) {
+        // Coming back to a screen (Back, a tab) shows what it had, without refetching, while that's under 30s old.
+        // Changes (Bus.changed) and poll ticks still reload.
+        val cached = loadCache[k] as T?
+        if (cached != null && (Bus.version to Bus.polled) == born && System.currentTimeMillis() - (loadedAt[k] ?: 0L) < 30_000) {
+            value = Load(cached, null, false)
+            return@produceState
+        }
+        value = Load(value.data ?: cached, null, true)
         value = try {
             val data = withContext(Dispatchers.IO) { fetch() }
             loadCache[k] = data
+            loadedAt[k] = System.currentTimeMillis()
             Load(data, null, false)
         } catch (e: CancellationException) {
             throw e
@@ -416,6 +426,32 @@ fun StatusPill(status: String) = when (status) {
     else -> Pill("Testing", Tone.Progress, Glyph.Phone)
 }
 
+private data class Look(val label: String, val icon: ImageVector, val bg: Color, val fg: Color)
+
+/** A tester's status on a card: an icon, what it means, and the next step (wraps to two lines, never clipped). */
+@Composable
+fun StatusPanel(status: String, streak: String?) {
+    val c = MaterialTheme.colorScheme
+    val (label, icon, bg, fg) = when (status) {
+        "joined" -> Look("Waiting for install", Glyph.Clock, c.surfaceContainerHighest, c.onSurfaceVariant)
+        "verified" -> Look("Verified", Icons.Filled.Check, c.tertiaryContainer, c.onTertiaryContainer)
+        "rejected" -> Look("Removed", Icons.Filled.Close, c.errorContainer, c.onErrorContainer)
+        else -> Look("Testing", Glyph.Phone, c.secondaryContainer, c.onSecondaryContainer)
+    }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).background(fg.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text(statusHint(status, streak), style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = .8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
 /** What happens next for a tester, in one line. */
 fun statusHint(status: String, streak: String?, m: Member? = null) = when (status) {
     "verified" -> "+1 credit earned"
@@ -514,23 +550,20 @@ fun TableCard(t: Table, modifier: Modifier = Modifier.fillMaxWidth()) {
                     Category(t.app.category)
                     Text(t.app.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        (if (t.mine) "Your table" else "by ${t.ownerName}") + " · " + shortDate(t.createdAt),
+                        (if (t.mine) "Your table" else "by ${t.ownerName}") + " · " +
+                            if (t.hostTests > 0) "tests ${t.hostTests} app${if (t.hostTests == 1) "" else "s"}" else shortDate(t.createdAt),
                         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(Modifier.width(8.dp))
                 when {
-                    s != null -> ProgressRing(s, t.myStreak, 44.dp)
+                    s != null -> Box(Modifier.align(Alignment.CenterVertically)) { ProgressRing(s, t.myStreak, 44.dp) }
                     t.mine -> Pill("Hosting", Tone.Primary)
                     t.filled >= t.seats -> Pill("Full")
                     else -> RewardBadge()
                 }
             }
-            if (s != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusPill(s)
-                Spacer(Modifier.width(10.dp))
-                Text(statusHint(s, t.myStreak), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else SeatBar(t.filled, t.seats)
+            if (s != null) StatusPanel(s, t.myStreak) else SeatBar(t.filled, t.seats)
         }
     }
 }
