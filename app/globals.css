@@ -690,6 +690,39 @@ md-filled-button.danger { --md-filled-button-container-color: var(--md-sys-color
   background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container);
 }
 
+/* Add apps from Google Play: which account, and the "no apps here" state */
+.play-account {
+  display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 999px; font-size: 14px; text-align: left;
+  background: var(--md-sys-color-surface-container-highest); min-width: 0;
+}
+.play-account .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.play-account-dot {
+  flex-shrink: 0; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-weight: 700;
+  background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+}
+.play-account a { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; font-weight: 600; color: var(--md-sys-color-primary); text-decoration: none; }
+.play-account a:hover { background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent); }
+.play-empty { display: grid; justify-items: center; gap: 14px; padding: 8px 0 4px; text-align: center; }
+.play-empty-art {
+  position: relative; width: 72px; height: 72px; display: grid; place-items: center; border-radius: 24px;
+  background: var(--md-sys-color-surface); box-shadow: 0 1px 0 var(--md-sys-color-outline-variant), 0 8px 24px -12px rgb(0 0 0 / .25);
+}
+.play-empty-art span {
+  position: absolute; right: -6px; bottom: -6px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); box-shadow: 0 0 0 3px var(--md-sys-color-surface);
+}
+.play-empty h3 { font: 500 22px/1.2 var(--font-display), Georgia, serif; font-variation-settings: "SOFT" 100; }
+.play-empty .play-account { max-width: 100%; padding-right: 16px; }
+.play-empty .play-account a { display: none; } /* the big button below does it */
+.play-hint {
+  display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 12px 14px; border-radius: 16px; text-align: left;
+  font-size: 13.5px; line-height: 1.45; color: var(--md-sys-color-on-surface-variant); border: 1px dashed var(--md-sys-color-outline-variant);
+}
+.play-hint svg { flex-shrink: 0; margin-top: 1px; color: var(--md-sys-color-primary); }
+.play-hint b { color: var(--md-sys-color-on-surface); font-weight: 600; }
+.play-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; }
+@media (max-width: 480px) { .play-empty-actions > * { flex: 1 1 100%; } }
+
 /* ── Onboarding ── */
 .onboard { max-width: 720px; margin: 0 auto; padding: 40px 24px 64px; display: grid; gap: 16px; text-align: center; justify-items: center; }
 .onboard .headline { margin: 0; }
