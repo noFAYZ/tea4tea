@@ -15,6 +15,13 @@ export async function updateSession(request: NextRequest) {
     },
   })
   // Don't remove: this call is what triggers the refresh.
-  await supabase.auth.getClaims()
+  const { data } = await supabase.auth.getClaims()
+  // Shared table links are public: signed out, /tables/<slug> shows app/t/[slug] at the same URL.
+  const table = !data?.claims && request.nextUrl.pathname.match(/^\/tables\/([a-z0-9-]+)\/?$/i)
+  if (table) {
+    const rewrite = NextResponse.rewrite(new URL(`/t/${table[1]}`, request.url), { request })
+    response.cookies.getAll().forEach(c => rewrite.cookies.set(c))
+    return rewrite
+  }
   return response
 }

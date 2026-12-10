@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+import ShareButton from '@/app/share-button'
 import { Avatar } from '@/app/brand'
 import { Icon, type IconName } from '@/app/icons'
 import { claimCredit, deleteTable, joinTable, leaveTable, refreshTable, rejectTester, setStep, setTableGroup } from '../../actions'
@@ -25,6 +26,7 @@ export default async function TableDetail({ params, searchParams }: {
   void getDevices(); void getPlayEmail()
   const t = await getTable(id)
   if (!t) notFound()
+  if (t.slug !== id) redirect(`/tables/${t.slug}`) // old /tables/<uuid> links
 
   return (
     <main className="page td">
@@ -51,9 +53,12 @@ function AppHead({ t }: { t: T }) {
         <Category id={t.app.category} />
         <h1>{t.app.name}</h1>
       </div>
-      <a className="td-store" href={listingUrl(t.app.package_name)} target="_blank" rel="noreferrer">
-        <img src={PLAY} alt="" width={16} height={16} />Google Play<Icon name="external" size={13} />
-      </a>
+      <div className="td-links">
+        <a className="td-store" href={listingUrl(t.app.package_name)} target="_blank" rel="noreferrer">
+          <img src={PLAY} alt="" width={16} height={16} />Google Play<Icon name="external" size={13} />
+        </a>
+        <ShareButton slug={t.slug} title={t.app.name} />
+      </div>
     </header>
   )
 }

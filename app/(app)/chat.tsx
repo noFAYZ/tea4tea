@@ -11,7 +11,7 @@ import { browserClient } from '@/utils/supabase/client'
 type Person = { id: string; display_name: string; avatar_url: string }
 type Message = { id: number; sender_id: string; recipient_id: string; body: string; created_at: string; read_at: string | null; media_path: string | null; media_type: 'image' | 'video' | null }
 type Inbox = { conversations: { person: Person; last: Message; unread: number }[]; contacts: Person[] }
-type Shared = { id: string; app: { name: string; icon_url: string | null }; mine: boolean; status: string; streak: string | null }
+type Shared = { id: string; slug: string; app: { name: string; icon_url: string | null }; mine: boolean; status: string; streak: string | null }
 type Thread = { person: Person; messages: Message[]; isContact: boolean; canWrite: boolean; tables: Shared[] }
 
 // ── Tiny store shared by the dock, the nav button and every Message button ──
@@ -111,8 +111,8 @@ async function loadInbox(me: string): Promise<Inbox> {
 }
 
 // Tables that tie the two of you: theirs that you joined, and yours that they joined (RLS shows both).
-const SHARED = 'status, streak_start, table:tables!inner(id, owner_id, app:apps(name, icon_url))'
-type SharedRow = { status: string; streak_start: string | null; table: { id: string; owner_id: string; app: Shared['app'] } }
+const SHARED = 'status, streak_start, table:tables!inner(id, slug, owner_id, app:apps(name, icon_url))'
+type SharedRow = { status: string; streak_start: string | null; table: { id: string; slug: string; owner_id: string; app: Shared['app'] } }
 
 async function loadThread(me: string, other: string): Promise<Thread> {
   const [person, msgs, contact, reach, joinedTheirs, joinedMine] = await Promise.all([
@@ -132,7 +132,7 @@ async function loadThread(me: string, other: string): Promise<Thread> {
     await sb().from('messages').update({ read_at: new Date().toISOString() }).eq('sender_id', other).eq('recipient_id', me).is('read_at', null)
     await countUnread(me)
   }
-  const shared = (rows: unknown, mine: boolean) => ((rows ?? []) as SharedRow[]).map(r => ({ id: r.table.id, app: r.table.app, mine, status: r.status, streak: r.streak_start }))
+  const shared = (rows: unknown, mine: boolean) => ((rows ?? []) as SharedRow[]).map(r => ({ id: r.table.id, slug: r.table.slug, app: r.table.app, mine, status: r.status, streak: r.streak_start }))
   return {
     person: (person.data as Person) ?? unknown(other), messages, isContact: !!contact.data, canWrite: !!contact.data || !!reach.data,
     tables: [...shared(joinedMine.data, true), ...shared(joinedTheirs.data, false)],
@@ -336,7 +336,7 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
           <ul className="chat-tables" aria-label="Tables you share">
             {t.tables.map(x => (
               <li key={x.id}>
-                <Link href={`/tables/${x.id}`} onClick={() => set({ open: false })}>
+                <Link href={`/tables/${x.slug}`} onClick={() => set({ open: false })}>
                   {x.app.icon_url ? <img src={x.app.icon_url} alt="" width={36} height={36} referrerPolicy="no-referrer" /> : <span className="chat-table-letter">{x.app.name[0]}</span>}
                   <span className="grow">
                     <strong>{x.app.name}</strong>

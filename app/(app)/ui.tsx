@@ -54,7 +54,7 @@ export function Chip({ children, icon, tone = 'neutral' }: { children: React.Rea
 
 /** Testers must keep the app installed this many days in a row (Google's closed-testing rule for new accounts). */
 export const VERIFY_DAYS = 14
-export const daysSince = (iso?: string | null) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000) : 0)
+export const daysSince = (iso?: string | null) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)) : 0) // max: DB clock can run ahead of ours
 /** Days done in the current run: 0 until installed, 14 when verified. */
 export const testDays = (s: TesterStatus, streak?: string | null) =>
   s === 'verified' ? VERIFY_DAYS : s === 'installed' ? Math.min(daysSince(streak), VERIFY_DAYS - 1) : 0
@@ -154,7 +154,7 @@ export function TableCard({ t }: { t: Table }) {
   const full = t.filled >= t.seats
   const s = t.myStatus
   return (
-    <Link href={`/tables/${t.id}`} className={`table-card${s ? ` is-${s}` : ''}`}>
+    <Link href={`/tables/${t.slug}`} className={`table-card${s ? ` is-${s}` : ''}`}>
       <div className="app-line">
         <AppIcon app={t.app} />
         <div className="grow">

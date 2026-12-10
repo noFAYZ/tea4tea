@@ -9,6 +9,7 @@ export type MyApp = AppInfo & { id: string; tables: number; short_description: s
 export type Member = { user_id: string; status: TesterStatus; streak_start: string | null; last_seen: string | null; group_at: string | null; optin_at: string | null; profile: { display_name: string; avatar_url: string } }
 export type Table = {
   id: string
+  slug: string // app-named URL key, /tables/lumen-notes (supabase/016_slugs.sql)
   seats: number
   filled: number
   notes: string | null
@@ -23,10 +24,12 @@ export type Table = {
   hostTests?: number // how many apps the host is testing for others (supabase/014_credits.sql host_giving)
 }
 
-const TABLE_COLS = 'id, seats, filled, notes, group_email, created_at, owner_id, app:apps(name, package_name, icon_url, category, description), owner:profiles!tables_owner_id_fkey(display_name, avatar_url)'
+const TABLE_COLS = 'id, slug, seats, filled, notes, group_email, created_at, owner_id, app:apps(name, package_name, icon_url, category, description), owner:profiles!tables_owner_id_fkey(display_name, avatar_url)'
 // Card lists: the same minus the app description (up to 4,000 characters each, never shown on a card).
 const LIST_COLS = TABLE_COLS.replace(', description)', ')')
 // (!fkey hint: tables reaches profiles both via owner_id and via table_members, so PostgREST needs to be told which)
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Supabase errors are plain objects; rethrow as Error so Next shows a real message and stack.
 function fail(e: { code?: string; message: string }): never {
@@ -70,15 +73,17 @@ export async function getTables(): Promise<Table[]> {
   }))
 }
 
-export async function getTable(id: string) {
+/** [key]: the table's slug, or its id (old links; the page redirects those to the slug). */
+export async function getTable(key: string) {
   const { user, sb } = await session()
-  const [{ data, error }, me] = await Promise.all([
-    sb.from('tables').select(TABLE_COLS).eq('id', id).maybeSingle(),
-    sb.from('table_members').select('status, streak_start, last_seen, group_at, optin_at').eq('table_id', id).eq('user_id', user.id).maybeSingle(),
-  ])
-  if (error && error.code !== '22P02') fail(error) // 22P02 = malformed uuid in the URL → 404
+  const { data, error } = await sb.from('tables')
+    .select(`${TABLE_COLS}, mine:table_members(status, streak_start, last_seen, group_at, optin_at)`)
+    .eq(UUID.test(key) ? 'id' : 'slug', key).eq('mine.user_id', user.id).maybeSingle()
+  if (error) fail(error)
   if (!data) return null
-  const t = data as unknown as Table
+  const { mine: rows, ...t } = data as unknown as Table & { mine: { status: string; streak_start: string | null; last_seen: string | null; group_at: string | null; optin_at: string | null }[] }
+  const me = { data: rows[0] }
+  const id = t.id
   const mine = t.owner_id === user.id
   // Host-only extras: a second round trip, but only on your own table.
   const [members, emails] = await Promise.all([

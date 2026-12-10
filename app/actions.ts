@@ -5,6 +5,7 @@ import { cookies, headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '../utils/supabase/server'
+import { landing, rememberTable } from '../utils/landing'
 
 export type FormState = { error?: string; message?: string } | null
 
@@ -17,7 +18,7 @@ export async function logIn(_: FormState, form: FormData): Promise<FormState> {
     password: String(form.get('password') ?? ''),
   })
   if (error) return { error: error.message }
-  redirect('/home')
+  redirect(await landing())
 }
 
 export async function signUp(_: FormState, form: FormData): Promise<FormState> {
@@ -27,7 +28,7 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
     options: { data: { full_name: field(form, 'name') }, emailRedirectTo: await callbackUrl() },
   })
   if (error) return { error: error.message }
-  if (data.session) redirect('/home') // email confirmation disabled in Supabase
+  if (data.session) redirect(await landing()) // email confirmation disabled in Supabase
   return { message: 'Check your inbox to confirm your email.' }
 }
 
@@ -38,6 +39,12 @@ export async function signInWithGoogle() {
     options: { redirectTo: await callbackUrl(), scopes: SIGNIN_PLAY_SCOPES, queryParams: { access_type: 'offline' } },
   })
   redirect(error ? `/login?error=${encodeURIComponent(error.message)}` : data.url)
+}
+
+/** Shared table page, signed out: remember the table, then sign up (or log in) and land back on it. */
+export async function joinFromShare(slug: string, to: 'signup' | 'login') {
+  await rememberTable(slug)
+  redirect(`/${to}`)
 }
 
 export async function deleteMyAccount() {

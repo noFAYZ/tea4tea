@@ -978,6 +978,11 @@ button.credits { border: 0; cursor: pointer; font: inherit; font-weight: 700; }
   border: 1px solid var(--md-sys-color-outline-variant); transition: background .16s var(--ease);
 }
 .td-store img { display: block; }
+.td-links { flex-shrink: 0; align-self: flex-start; display: flex; gap: 8px; }
+.td-share { cursor: pointer; background: none; font: inherit; font-size: 13px; font-weight: 600; }
+.share-join { justify-items: stretch; }
+.share-join .muted { font-size: 14px; }
+.share-join form { display: grid; }
 .td-store:hover { background: var(--md-sys-color-surface-container-high); }
 @media (max-width: 560px) {
   .td-id { flex-wrap: wrap; }

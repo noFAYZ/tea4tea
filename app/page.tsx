@@ -16,13 +16,13 @@ const features = [
   ['Ship', 'Get the real, opted-in testers Google Play asks new developer accounts for, without begging in group chats.'],
 ]
 
-type OpenTable = { id: string; seats: number; filled: number; created_at: string; app: AppInfo; owner: { demo: boolean } }
+type OpenTable = { id: string; slug: string; seats: number; filled: number; created_at: string; app: AppInfo; owner: { demo: boolean } }
 
 /** Open tables for signed-out visitors. RLS only lets signed-in users read tables, so this reads with the service key
  *  and passes on only what the card shows: no host names, no demo (Play review) tables. */
 const openTables = unstable_cache(async () => {
   const { data } = await createAdminClient().from('tables')
-    .select('id, seats, filled, created_at, app:apps(name, package_name, icon_url, category), owner:profiles!tables_owner_id_fkey(demo)')
+    .select('id, slug, seats, filled, created_at, app:apps(name, package_name, icon_url, category), owner:profiles!tables_owner_id_fkey(demo)')
     .order('created_at', { ascending: false }).limit(40)
   return ((data ?? []) as unknown as OpenTable[]).filter(t => !t.owner?.demo && t.filled < t.seats).slice(0, 6)
 }, ['landing-open-tables'], { revalidate: 60 })
@@ -77,7 +77,7 @@ export default async function Landing() {
             <h2 className="eyebrow"><i /> Open tables</h2>
             <div className="card-grid">
               {tables.map(t => (
-                <Link key={t.id} href="/login" className="table-card">
+                <Link key={t.id} href={`/tables/${t.slug}`} className="table-card">
                   <div className="app-line">
                     <AppIcon app={t.app} />
                     <div className="grow">
