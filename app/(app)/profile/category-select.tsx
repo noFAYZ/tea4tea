@@ -10,10 +10,10 @@ export default function CategorySelect({ id, value }: { id: string; value: strin
   const [saving, start] = useTransition()
   return (
     <select
-      className="select" value={category} aria-label="App category" aria-busy={saving}
+      className={`cat-select${category ? '' : ' empty'}`} value={category} aria-label="App category" aria-busy={saving}
       onChange={e => { const c = e.target.value; setCategory(c); start(() => setAppCategory(id, c)) }}
     >
-      <option value="" disabled>Choose category…</option>
+      <option value="" disabled>Set category</option>
       <optgroup label="Apps">{APP_CATEGORIES.map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}</optgroup>
       <optgroup label="Games">{GAME_CATEGORIES.map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}</optgroup>
     </select>

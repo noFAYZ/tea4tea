@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { Avatar } from '@/app/brand'
 import { Icon } from '@/app/icons'
@@ -9,17 +9,18 @@ import { browserClient } from '@/utils/supabase/client'
 // session, so the RLS in supabase/011_messages.sql decides who can read and write; new messages arrive over Realtime.
 
 type Person = { id: string; display_name: string; avatar_url: string }
-type Message = { id: number; sender_id: string; recipient_id: string; body: string; created_at: string; read_at: string | null }
+type Message = { id: number; sender_id: string; recipient_id: string; body: string; created_at: string; read_at: string | null; media_path: string | null; media_type: 'image' | 'video' | null }
 type Inbox = { conversations: { person: Person; last: Message; unread: number }[]; contacts: Person[] }
 type Shared = { id: string; app: { name: string; icon_url: string | null }; mine: boolean; status: string; streak: string | null }
 type Thread = { person: Person; messages: Message[]; isContact: boolean; canWrite: boolean; tables: Shared[] }
 
 // ── Tiny store shared by the dock, the nav button and every Message button ──
-let state = { open: false, with: null as string | null, unread: 0 }
+// peek: the newest message, shown in the floating button for a few seconds.
+let state = { open: false, with: null as string | null, unread: 0, peek: null as { from: Person; text: string } | null }
 const listeners = new Set<() => void>()
 const set = (p: Partial<typeof state>) => { state = { ...state, ...p }; listeners.forEach(f => f()) }
 const useChat = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, () => state, () => state)
-const openChat = (id: string | null = null) => set({ open: true, with: id })
+const openChat = (id: string | null = null) => set({ open: true, with: id, peek: null })
 
 export function ChatButton({ to, name, compact }: { to: string; name: string; compact?: boolean }) {
   return compact
@@ -27,22 +28,58 @@ export function ChatButton({ to, name, compact }: { to: string; name: string; co
     : <md-outlined-button type="button" has-icon onClick={() => openChat(to)}><Icon slot="icon" name="chat" size={18} />Message</md-outlined-button>
 }
 
-/** Floating Messages button; shows the unread count. */
+/** Floating Messages button; shows the unread count, and a new message (who + what) for a few seconds. */
 export function ChatFab() {
-  const { open, unread } = useChat()
+  const { open, unread, peek } = useChat()
+  useEffect(() => {
+    if (!peek) return
+    const t = setTimeout(() => set({ peek: null }), 6000)
+    return () => clearTimeout(t)
+  }, [peek])
   if (open) return null
-  return (
-    <button type="button" className="fab chat-fab" aria-controls="chat" aria-expanded={false} onClick={() => set({ open: true, with: null })}>
+  const badge = unread > 0 && <b className="badge" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</b>
+  return peek ? (
+    <button type="button" key={peek.text} className="fab chat-fab peek" aria-controls="chat" aria-expanded={false} onClick={() => openChat(peek.from.id)}>
+      <Avatar user={face(peek.from)} size={32} />
+      <span className="grow"><strong>{peek.from.display_name}</strong><small>{peek.text}</small></span>
+      {badge}
+    </button>
+  ) : (
+    <button type="button" className="fab chat-fab" aria-controls="chat" aria-expanded={false} onClick={() => openChat()}>
       <Icon name="chat" size={22} />
       <span>Messages</span>
-      {unread > 0 && <b className="badge" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</b>}
+      {badge}
     </button>
   )
 }
 
 const sb = () => browserClient()
+
+// ── Photos and videos: private bucket "chat" (supabase/013_media.sql), shown through signed links ──
+const MAX_FILE = 50 * 1024 * 1024
+const signed = new Map<string, string>() // ponytail: links last a day and the map lives as long as the tab; re-sign on expiry if tabs stay open that long
+async function sign(paths: string[]) {
+  const todo = [...new Set(paths)].filter(p => !signed.has(p))
+  if (!todo.length) return
+  const { data } = await sb().storage.from('chat').createSignedUrls(todo, 86_400)
+  for (const d of data ?? []) if (d.signedUrl && d.path) signed.set(d.path, d.signedUrl)
+}
+/** "Photo" / "Video" when a message is only a file (inbox preview). */
+const preview = (m: Message) => m.body || (m.media_type === 'video' ? 'Video' : m.media_type ? 'Photo' : '')
 const face = (p: Person) => ({ name: p.display_name || '?', picture: p.avatar_url })
 const unknown = (id: string): Person => ({ id, display_name: 'Someone', avatar_url: '' })
+
+/** A new message to me: it peeks out of the floating button, and becomes a system notification when this tab
+ *  isn't in front (click opens the chat). */
+async function notify(m: Message) {
+  const { data } = await sb().from('profiles').select('id, display_name, avatar_url').eq('id', m.sender_id).maybeSingle()
+  const from = (data as Person | null) ?? unknown(m.sender_id)
+  set({ peek: { from, text: preview(m) } })
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || (document.visibilityState === 'visible' && document.hasFocus())) return
+  // Same tag per person: several open tabs (or several messages) replace one notification instead of stacking.
+  const n = new Notification(from.display_name, { body: preview(m), icon: from.avatar_url || '/icon.png', tag: `chat-${m.sender_id}` })
+  n.onclick = () => { window.focus(); openChat(m.sender_id); n.close() }
+}
 
 async function countUnread(me: string) {
   const { count } = await sb().from('messages').select('id', { count: 'exact', head: true }).eq('recipient_id', me).is('read_at', null)
@@ -89,6 +126,7 @@ async function loadThread(me: string, other: string): Promise<Thread> {
   ])
   if (msgs.error) throw msgs.error
   const messages = (msgs.data as Message[]).reverse()
+  await sign(messages.flatMap(m => m.media_path ? [m.media_path] : []))
   if (messages.some(m => m.recipient_id === me && !m.read_at)) {
     await sb().from('messages').update({ read_at: new Date().toISOString() }).eq('sender_id', other).eq('recipient_id', me).is('read_at', null)
     await countUnread(me)
@@ -108,24 +146,46 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
   const [version, setVersion] = useState(0) // bumped by Realtime (and after sending) to reload what's on screen
   const [query, setQuery] = useState('')
   const [showContacts, setShowContacts] = useState(false) // left column: chats, or your contacts
+  const [perm, setPerm] = useState(() => typeof Notification === 'undefined' ? 'denied' : Notification.permission)
 
   useEffect(() => set({ unread }), [unread])
 
-  // New messages to me: reload the open view and the badge.
+  // Live over Realtime: messages both ways (mine from my other devices too) land in the open chat as they arrive,
+  // and "Seen" follows read receipts. After a dropped socket (sleep, offline) or a tab coming back, reload so nothing is missed.
   // The session token must be on the socket before joining, or RLS treats us as anonymous and sends nothing.
   useEffect(() => {
-    let ch: ReturnType<ReturnType<typeof sb>['channel']> | undefined, dead = false
+    let ch: ReturnType<ReturnType<typeof sb>['channel']> | undefined, dead = false, joined = false
+    const resync = () => { setVersion(v => v + 1); countUnread(me) }
+    const arrived = async (m: Message) => {
+      const them = m.sender_id === me ? m.recipient_id : m.sender_id
+      const incoming = m.recipient_id === me
+      if (m.media_path) await sign([m.media_path])
+      if (incoming && state.open && state.with === them && document.visibilityState === 'visible') {
+        m = { ...m, read_at: new Date().toISOString() } // on screen: read now
+        sb().from('messages').update({ read_at: m.read_at }).eq('id', m.id).then(() => {})
+      }
+      setThread(t => t && t.person.id === them && !t.messages.some(x => x.id === m.id) ? { ...t, messages: [...t.messages, m] } : t)
+      if (state.open) loadInbox(me).then(setInbox).catch(() => {})
+      if (incoming && !m.read_at) { countUnread(me); notify(m) }
+    }
+    const seen = (m: Message) => setThread(t => t && { ...t, messages: t.messages.map(x => x.id === m.id ? { ...x, read_at: m.read_at } : x) })
     sb().auth.getSession().then(async ({ data }: { data: { session: { access_token: string } | null } }) => {
       if (dead || !data.session) return
       await sb().realtime.setAuth(data.session.access_token)
+      const rows = { schema: 'public', table: 'messages' }
       ch = sb().channel(`chat:${me}`)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `recipient_id=eq.${me}` }, () => {
-          setVersion(v => v + 1)
-          if (!state.open) countUnread(me)
-        })
-        .subscribe()
+        .on('postgres_changes', { ...rows, event: 'INSERT', filter: `recipient_id=eq.${me}` }, (p: { new: Message }) => arrived(p.new))
+        .on('postgres_changes', { ...rows, event: 'INSERT', filter: `sender_id=eq.${me}` }, (p: { new: Message }) => arrived(p.new))
+        .on('postgres_changes', { ...rows, event: 'UPDATE', filter: `sender_id=eq.${me}` }, (p: { new: Message }) => seen(p.new))
+        .subscribe((status: string) => { if (status === 'SUBSCRIBED') { if (joined) resync(); joined = true } })
     })
-    return () => { dead = true; if (ch) sb().removeChannel(ch) }
+    const wake = () => { if (document.visibilityState === 'visible') resync() }
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('online', resync)
+    return () => {
+      dead = true; if (ch) sb().removeChannel(ch)
+      document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', resync)
+    }
   }, [me])
 
   useEffect(() => {
@@ -149,13 +209,28 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
     return () => document.removeEventListener('keydown', esc)
   }, [open])
 
-  /** True when sent; on failure the composer keeps the text. */
-  const send = useCallback(async (body: string) => {
+  /** True when sent; on failure the composer keeps the text and the file. */
+  const send = useCallback(async (body: string, file: File | null) => {
     if (!other) return false
     setError('')
-    const { data, error } = await sb().from('messages').insert({ recipient_id: other, body }).select().single()
-    if (error) { setError(error.code === '42501' ? 'You can only message people you share a table with.' : error.message ?? 'Couldn’t send. Try again.'); return false }
-    setThread(t => t && { ...t, messages: [...t.messages, data as Message] })
+    let media: { media_path: string; media_type: 'image' | 'video' } | null = null
+    if (file) {
+      const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : null
+      if (!kind) { setError('Send a photo or a video.'); return false }
+      if (file.size > MAX_FILE) { setError('Files can be up to 50 MB.'); return false }
+      const path = `${me}/${other}/${crypto.randomUUID()}.${file.name.split('.').pop()?.toLowerCase() || (kind === 'video' ? 'mp4' : 'jpg')}`
+      const up = await sb().storage.from('chat').upload(path, file, { contentType: file.type })
+      if (up.error) { setError(/row-level security/.test(up.error.message) ? 'You can only message people you share a table with.' : up.error.message || 'Couldn’t upload the file.'); return false }
+      media = { media_path: path, media_type: kind }
+    }
+    const { data, error } = await sb().from('messages').insert({ recipient_id: other, body, ...media }).select().single()
+    if (error) {
+      if (media) sb().storage.from('chat').remove([media.media_path]) // don't leave an orphan behind
+      setError(error.code === '42501' ? 'You can only message people you share a table with.' : error.message ?? 'Couldn’t send. Try again.')
+      return false
+    }
+    if (media) await sign([media.media_path])
+    setThread(t => t && !t.messages.some(x => x.id === data.id) ? { ...t, messages: [...t.messages, data as Message] } : t) // Realtime may have added it already
     loadInbox(me).then(setInbox).catch(() => {}) // move this chat to the top
     return true
   }, [other, me])
@@ -192,6 +267,12 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
           <Icon name="search" size={18} />
           <input type="search" placeholder={showContacts ? 'Search contacts' : 'Search chats'} aria-label="Search people" value={query} onChange={e => setQuery(e.target.value)} />
         </label>
+        {perm === 'default' && (
+          <p className="chat-notify">
+            <Icon name="bell" size={18} /><span>Get notified of new messages</span>
+            <button type="button" onClick={() => Notification.requestPermission().then(setPerm)}>Turn on</button>
+          </p>
+        )}
         <div className="chat-list">
           {!inbox ? <p className="chat-none">Loading…</p> : (
             <>
@@ -201,7 +282,7 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
                     <li key={p.id}>
                       <button type="button" className={unread ? 'unread' : undefined} aria-current={p.id === other ? 'true' : undefined} onClick={() => openChat(p.id)}>
                         <Avatar user={face(p)} size={34} />
-                        <span className="grow"><strong>{p.display_name}</strong><small>{last.sender_id === me ? 'You: ' : ''}{last.body}</small></span>
+                        <span className="grow"><strong>{p.display_name}</strong><small>{last.sender_id === me ? 'You: ' : ''}{preview(last)}</small></span>
                         <span className="meta"><When iso={last.created_at} />{unread > 0 && <b className="badge">{unread}</b>}</span>
                       </button>
                     </li>
@@ -272,10 +353,12 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
                   return (
                     <li key={m.id} className={m.sender_id === me ? 'mine' : undefined}>
                       {gap && <span className="chat-time"><When iso={m.created_at} full /></span>}
-                      <p>{m.body}</p>
+                      {m.media_path && <Media path={m.media_path} kind={m.media_type} />}
+                      {m.body && <p>{m.body}</p>}
                     </li>
                   )
                 })}
+                {t.messages.at(-1)?.sender_id === me && t.messages.at(-1)?.read_at && <li className="chat-seen">Seen</li>}
               </ol>
             </div>
             {t.canWrite
@@ -299,27 +382,57 @@ function TableStatus({ s, streak }: { s: string; streak: string | null }) {
 }
 const MAX = 2000
 
-/** Enter sends, Shift+Enter adds a line. The text clears only once the message is saved. */
-function Composer({ name, send }: { name: string; send: (body: string) => Promise<boolean> }) {
+/** A photo opens full size in a new tab; a video plays in place. */
+function Media({ path, kind }: { path: string; kind: Message['media_type'] }) {
+  const url = signed.get(path)
+  if (!url) return <span className="chat-media missing">{kind === 'video' ? 'Video' : 'Photo'} unavailable</span>
+  return kind === 'video'
+    ? <video className="chat-media" src={url} controls preload="metadata" playsInline />
+    : <a href={url} target="_blank" rel="noreferrer" className="chat-media"><img src={url} alt="Photo" loading="lazy" /></a>
+}
+
+/** Enter sends, Shift+Enter adds a line; attach (or paste) one photo or video. Text and file clear only once saved. */
+function Composer({ name, send }: { name: string; send: (body: string, file: File | null) => Promise<boolean> }) {
   const [text, setText] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
   const body = text.trim()
+  // Object URL for the preview, revoked when the file changes.
+  const [thumb, setThumb] = useState<string | null>(null)
+  useEffect(() => {
+    if (!file) { setThumb(null); return }
+    const u = URL.createObjectURL(file); setThumb(u)
+    return () => URL.revokeObjectURL(u)
+  }, [file])
   const submit = async () => {
-    if (!body || busy) return
+    if ((!body && !file) || busy) return
     setBusy(true)
-    if (await send(body)) setText('')
+    if (await send(body, file)) { setText(''); setFile(null) }
     setBusy(false)
   }
   return (
     <form className="chat-compose" onSubmit={e => { e.preventDefault(); submit() }}>
+      {file && thumb && (
+        <div className="chat-attach">
+          {file.type.startsWith('video/') ? <video src={thumb} muted /> : <img src={thumb} alt="" />}
+          <span>{busy ? 'Sending…' : file.name}</span>
+          <button type="button" className="info-btn" aria-label="Remove attachment" disabled={busy} onClick={() => setFile(null)}><Icon name="close" size={18} /></button>
+        </div>
+      )}
       <div className="chat-box">
+        <input ref={picker} type="file" accept="image/*,video/*" hidden onChange={e => { setFile(e.target.files?.[0] ?? null); e.target.value = '' }} />
+        <button type="button" className="chat-attach-btn" aria-label="Attach a photo or video" title="Photo or video" disabled={busy} onClick={() => picker.current?.click()}>
+          <Icon name="image" size={20} />
+        </button>
         <textarea
+          onPaste={e => { const f = [...e.clipboardData.files].find(x => /^(image|video)\//.test(x.type)); if (f) { e.preventDefault(); setFile(f) } }}
           name="body" maxLength={MAX} rows={1} placeholder={`Message ${name}`} aria-label={`Message ${name}`} autoFocus
           value={text} onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
         />
         {text.length > MAX - 200 && <small className="chat-count">{MAX - text.length}</small>}
-        <button type="submit" className="chat-send" aria-label="Send" disabled={!body || busy}><Icon name="send" size={18} /></button>
+        <button type="submit" className="chat-send" aria-label="Send" disabled={(!body && !file) || busy}><Icon name="send" size={18} /></button>
       </div>
     </form>
   )

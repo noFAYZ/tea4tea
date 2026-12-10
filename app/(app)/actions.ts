@@ -66,7 +66,7 @@ export async function deleteTable(id: string) {
   const { error } = await (await createClient()).rpc('delete_table', { p_table: id })
   if (error) back(id, error)
   revalidatePath('/', 'layout')
-  redirect('/home?tab=hosting')
+  redirect('/profile?tab=hosting')
 }
 
 // Host names a Google Group testers join (the database normalizes and checks it); empty clears it.
@@ -114,12 +114,24 @@ export async function importApps(form: FormData) {
   redirect('/profile?tab=apps')
 }
 
-export async function finishOnboarding(goal: 'host' | 'test') {
+async function markOnboarded() {
   const user = await getUser()
   if (!user) redirect('/login')
-  const { error } = await (await createClient()).from('profiles').update({ onboarded_at: new Date().toISOString() }).eq('id', user.id)
+  const sb = await createClient()
+  const { error } = await sb.from('profiles').update({ onboarded_at: new Date().toISOString() }).eq('id', user.id)
   if (error) throw new Error(error.message) // otherwise the layout would bounce back to /welcome forever
+  return sb
+}
+
+export async function finishOnboarding(goal: 'host' | 'test') {
+  await markOnboarded()
   redirect(goal === 'host' ? '/profile?tab=apps&import=1' : '/home')
+}
+
+/** Welcome page's first step: join tea4tea's own table. Its page walks through group, opt-in and install. */
+export async function startWithTea4tea(id: string) {
+  const { error } = await (await markOnboarded()).rpc('join_table', { p_table: id })
+  back(id, error && !error.message.includes('already joined') ? error : null)
 }
 
 export async function setAppCategory(id: string, category: string) {

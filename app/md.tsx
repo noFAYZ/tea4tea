@@ -8,17 +8,25 @@ import type { HTMLAttributes } from 'react'
 export default function Md() {
   const router = useRouter()
   // md-*-button href renders an <a> in its shadow root, which reloads the whole page: route in-app pages client-side.
+  // Like <Link>, they also prefetch on hover/touch, so a page or modal (e.g. Host a table) opens without waiting.
   useEffect(() => {
+    const inApp = (t: EventTarget | null) => {
+      const btn = (t as Element)?.closest?.('[href]')
+      const href = btn?.tagName.startsWith('MD-') ? btn.getAttribute('href') : null
+      if (!href?.startsWith('/') || /^\/(api|auth)\//.test(href) || /\.\w+$/.test(href.split(/[?#]/)[0]) || btn!.hasAttribute('target')) return null
+      return href
+    }
     const go = (e: MouseEvent) => {
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      const btn = (e.target as Element).closest?.('[href]')
-      const href = btn?.tagName.startsWith('MD-') ? btn.getAttribute('href') : null
-      if (!href?.startsWith('/') || /^\/(api|auth)\//.test(href) || /\.\w+$/.test(href.split(/[?#]/)[0]) || btn!.hasAttribute('target')) return
+      const href = inApp(e.target)
+      if (!href) return
       e.preventDefault()
       router.push(href)
     }
+    const warm = (e: Event) => { const href = inApp(e.target); if (href) router.prefetch(href, { kind: 'full' }) } // hover = likely click: load it all; the router dedupes repeats
     document.addEventListener('click', go, true)
-    return () => document.removeEventListener('click', go, true)
+    document.addEventListener('pointerover', warm, { capture: true, passive: true })
+    return () => { document.removeEventListener('click', go, true); document.removeEventListener('pointerover', warm, true) }
   }, [router])
   useEffect(() => {
     import('@material/web/button/filled-button.js')

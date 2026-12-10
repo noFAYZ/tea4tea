@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { unstable_cache } from 'next/cache'
 import { getUser } from '../utils/supabase/server'
 import { createAdminClient } from '../utils/supabase/admin'
 import Brand from './brand'
@@ -18,16 +19,16 @@ type OpenTable = { id: string; seats: number; filled: number; created_at: string
 
 /** Open tables for signed-out visitors. RLS only lets signed-in users read tables, so this reads with the service key
  *  and passes on only what the card shows: no host names, no demo (Play review) tables. */
-async function openTables() {
+const openTables = unstable_cache(async () => {
   const { data } = await createAdminClient().from('tables')
     .select('id, seats, filled, created_at, app:apps(name, package_name, icon_url, category), owner:profiles!tables_owner_id_fkey(demo)')
     .order('created_at', { ascending: false }).limit(40)
   return ((data ?? []) as unknown as OpenTable[]).filter(t => !t.owner?.demo && t.filled < t.seats).slice(0, 6)
-}
+}, ['landing-open-tables'], { revalidate: 60 })
 
 export default async function Landing() {
-  if (await getUser()) redirect('/home')
-  const tables = await openTables()
+  const [user, tables] = await Promise.all([getUser(), openTables()]) // the list is cached, so this costs a signed-in visitor nothing
+  if (user) redirect('/home')
   return (
     <>
       <header className="nav">
@@ -63,10 +64,7 @@ export default async function Landing() {
 
         {tables.length > 0 && (
           <section className="landing-tables">
-            <header>
-              <h2>Open tables</h2>
-              <p className="muted">Apps looking for testers right now. Log in to grab a seat.</p>
-            </header>
+            <h2 className="eyebrow"><i /> Open tables</h2>
             <div className="card-grid">
               {tables.map(t => (
                 <Link key={t.id} href="/login" className="table-card">

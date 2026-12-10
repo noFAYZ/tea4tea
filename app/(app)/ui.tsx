@@ -104,7 +104,7 @@ export function ProgressRing({ s, streak, size = 48 }: { s: TesterStatus; streak
     : <b>{days + 1}</b>
   return (
     <span className={`ring ${s}`} style={{ width: size, height: size, fontSize: size * 0.34 }}
-      role="img" aria-label={s === 'installed' ? `Day ${days + 1} of ${VERIFY_DAYS}` : status[s][0]}>
+      role="img" aria-label={s === 'installed' ? `Day ${days + 1} of ${VERIFY_DAYS}, ${VERIFY_DAYS - days - 1} to go` : status[s][0]}>
       <svg viewBox="0 0 36 36" aria-hidden="true">
         <circle cx="18" cy="18" r={r} className="track" />
         <circle cx="18" cy="18" r={r} className="fill" strokeDasharray={c}
@@ -162,18 +162,9 @@ export function TableCard({ t }: { t: Table }) {
           <strong>{t.app.name}</strong>
           <small>{t.mine ? 'Your table' : `by ${t.owner.display_name}`} · {shortDate(t.created_at)}</small>
         </div>
-        <span className="corner">
-          {s ? <ProgressRing s={s} streak={t.myStreak} size={44} />
-            : t.mine ? <Chip tone="primary">Hosting</Chip>
-            : full ? <Chip>Full</Chip>
-            : <Reward />}
-        </span>
+        {!s && <span className="corner">{t.mine ? <Chip tone="primary">Hosting</Chip> : full ? <Chip>Full</Chip> : <Reward />}</span>}
       </div>
-      {s ? (
-        <div className="status-line"><StatusChip s={s} /><span>{statusHint(s, t.myStreak)}</span></div>
-      ) : (
-        <SeatBar filled={t.filled} seats={t.seats} />
-      )}
+      {s ? <div className="status-line"><StatusChip s={s} /><ProgressRing s={s} streak={t.myStreak} size={46} /></div> : <SeatBar filled={t.filled} seats={t.seats} />}
     </Link>
   )
 }

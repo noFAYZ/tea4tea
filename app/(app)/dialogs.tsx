@@ -46,7 +46,8 @@ export function RouteModal({ title, closeHref, children }: { title: string; clos
 }
 
 /** Modal for an intercepted route: open while rendered; closing goes back to the page underneath. */
-export function BackModal({ path, title, children }: { path: string; title: string; children: React.ReactNode }) {
+/** [exit]: where closing goes when there's no in-app page to go back to (a direct visit or reload). */
+export function BackModal({ path, title, exit, children }: { path: string; title: string; exit?: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const router = useRouter()
   // A slot keeps its last page after client navigation, so the modal hides itself once the URL moves on
@@ -55,7 +56,7 @@ export function BackModal({ path, title, children }: { path: string; title: stri
   useEffect(() => { if (here) ref.current?.showModal() }, [here])
   if (!here) return null
   return (
-    <dialog ref={ref} className="sheet wide" onClose={() => router.back()} aria-label={title}>
+    <dialog ref={ref} className="sheet wide" onClose={() => exit ? router.replace(exit) : router.back()} aria-label={title}>
       <div className="sheet-head">
         <h2>{title}</h2>
         <button type="button" className="info-btn" aria-label="Close" onClick={() => ref.current?.close()}>

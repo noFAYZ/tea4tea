@@ -1,19 +1,19 @@
-import Link from 'next/link'
-import { Icon } from '@/app/icons'
+import Home from '../../home/page'
+import { BackModal } from '../../dialogs'
 import NewTableBody from './body'
 
 export const metadata = { title: 'New table · tea4tea' }
 
-// Direct visits and reloads land here; in-app links open the same form as a modal (app/(app)/@modal/(.)tables/new).
+// Always a modal: in-app links are intercepted by app/(app)/@modal/(.)tables/new; direct visits and reloads
+// land here and get the same modal over Home.
 export default async function NewTable({ searchParams }: { searchParams: Promise<{ app?: string }> }) {
   const { app } = await searchParams
   return (
-    <main className="page">
-      <div className="page-head">
-        <Link href="/home" className="back"><Icon name="back" size={18} /> Home</Link>
-        <h1 className="headline">Host a table</h1>
-      </div>
-      <NewTableBody app={app} />
-    </main>
+    <>
+      <Home searchParams={Promise.resolve({})} />
+      <BackModal path="/tables/new" title="Host a table" exit="/home">
+        <NewTableBody app={app} />
+      </BackModal>
+    </>
   )
 }

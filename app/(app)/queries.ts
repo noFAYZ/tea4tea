@@ -23,6 +23,8 @@ export type Table = {
 }
 
 const TABLE_COLS = 'id, seats, filled, notes, group_email, created_at, owner_id, app:apps(name, package_name, icon_url, category, description), owner:profiles!tables_owner_id_fkey(display_name, avatar_url)'
+// Card lists: the same minus the app description (up to 4,000 characters each, never shown on a card).
+const LIST_COLS = TABLE_COLS.replace(', description)', ')')
 // (!fkey hint: tables reaches profiles both via owner_id and via table_members, so PostgREST needs to be told which)
 
 // Supabase errors are plain objects; rethrow as Error so Next shows a real message and stack.
@@ -45,11 +47,12 @@ export const getProfile = cache(async () => {
   return data as { display_name: string; credits: number; onboarded_at: string | null }
 })
 
-// ponytail: newest 100 tables + all my memberships; add pagination when the list outgrows that.
+// ponytail: newest 100 tables by others + all my memberships; add pagination when the list outgrows that.
+/** Home's tables: everyone else's (mine are under My apps → Hosting), with my status where I joined. */
 export async function getTables(): Promise<Table[]> {
   const { user, sb } = await session()
   const [tables, members] = await Promise.all([
-    sb.from('tables').select(TABLE_COLS).order('created_at', { ascending: false }).limit(100),
+    sb.from('tables').select(LIST_COLS).neq('owner_id', user.id).order('created_at', { ascending: false }).limit(100),
     sb.from('table_members').select('table_id, status, streak_start').eq('user_id', user.id),
   ])
   if (tables.error) fail(tables.error)
@@ -100,8 +103,8 @@ export async function getMyApps(): Promise<MyApp[]> {
 export async function getMyTables() {
   const { user, sb } = await session()
   const [joined, hosting] = await Promise.all([
-    sb.from('table_members').select(`status, streak_start, table:tables(${TABLE_COLS})`).eq('user_id', user.id).order('joined_at', { ascending: false }),
-    sb.from('tables').select(TABLE_COLS).eq('owner_id', user.id).order('created_at', { ascending: false }),
+    sb.from('table_members').select(`status, streak_start, table:tables(${LIST_COLS})`).eq('user_id', user.id).order('joined_at', { ascending: false }),
+    sb.from('tables').select(LIST_COLS).eq('owner_id', user.id).order('created_at', { ascending: false }),
   ])
   if (joined.error) fail(joined.error)
   if (hosting.error) fail(hosting.error)
@@ -110,6 +113,18 @@ export async function getMyTables() {
       .map(m => ({ ...m.table, mine: false, myStatus: m.status, myStreak: m.streak_start })),
     hosting: (hosting.data as unknown as Table[]).map(t => ({ ...t, mine: true })),
   }
+}
+
+/** tea4tea's own Play package: new users start by testing it (welcome page). */
+export const TEA4TEA_PACKAGE = 'xyz.fayzan.tea4tea'
+
+/** The newest tea4tea table with a free seat that isn't mine, or null. */
+export async function getTea4teaTable() {
+  const { user, sb } = await session()
+  const { data } = await sb.from('tables').select('id, seats, filled, owner_id, app:apps!inner(name, package_name, icon_url, category)')
+    .eq('app.package_name', TEA4TEA_PACKAGE).order('created_at', { ascending: false }).limit(5)
+  type Row = { id: string; seats: number; filled: number; owner_id: string; app: AppInfo }
+  return ((data ?? []) as unknown as Row[]).find(t => t.owner_id !== user.id && t.filled < t.seats) ?? null
 }
 
 /** Join page of a Google Group, from its email (name@googlegroups.com, or name@domain for Workspace groups). */
@@ -121,11 +136,11 @@ export const testingUrl = (pkg: string) => `https://play.google.com/apps/testing
 export const listingUrl = (pkg: string) => `https://play.google.com/store/apps/details?id=${encodeURIComponent(pkg)}`
 
 /** My linked phones (tea4tea Android app). Unused pairing codes are left out. */
-export async function getDevices() {
+export const getDevices = cache(async () => {
   const { user, sb } = await session()
   const { data } = await sb.from('devices').select('id, name, last_seen, created_at').eq('user_id', user.id).not('token_hash', 'is', null).order('created_at')
   return (data ?? []) as { id: string; name: string | null; last_seen: string | null; created_at: string }[]
-}
+})
 
 export const getPlayEmail = cache(async () => {
   const { user, sb } = await session()

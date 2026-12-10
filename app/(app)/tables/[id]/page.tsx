@@ -21,16 +21,19 @@ export default async function TableDetail({ params, searchParams }: {
   searchParams: Promise<{ error?: string }>
 }) {
   const [{ id }, { error }] = await Promise.all([params, searchParams])
+  // Preload: Tracker needs these for testers; starting them now overlaps them with getTable instead of after it.
+  void getDevices(); void getPlayEmail()
   const t = await getTable(id)
   if (!t) notFound()
 
   return (
     <main className="page td">
-      <Link href={t.mine ? '/home?tab=hosting' : t.myStatus ? '/home?tab=joined' : '/home'} className="back">
-        <Icon name="back" size={18} /> Tables
+      <Link href={t.mine ? '/profile?tab=hosting' : t.myStatus ? '/home?tab=joined' : '/home'} className="back">
+        <span><Icon name="back" size={18} /></span>{t.mine ? 'Hosting' : t.myStatus ? 'Joined' : 'Tables'}
       </Link>
       <Note error={error} />
       <div className="td-grid">
+        <AppHead t={t} />
         <Hero t={t} />
         <aside className="td-side">{t.mine ? <HostNumbers t={t} /> : <><Tracker t={t} /><HostCard t={t} /></>}</aside>
         {t.mine && <div className="td-rest"><HostPeople t={t} /></div>}
@@ -39,20 +42,26 @@ export default async function TableDetail({ params, searchParams }: {
   )
 }
 
+/** Full-width app header above both columns. */
+function AppHead({ t }: { t: T }) {
+  return (
+    <header className="td-head td-id">
+      <AppIcon app={t.app} size={72} />
+      <div className="td-name">
+        <Category id={t.app.category} />
+        <h1>{t.app.name}</h1>
+      </div>
+      <a className="td-store" href={listingUrl(t.app.package_name)} target="_blank" rel="noreferrer">
+        <img src={PLAY} alt="" width={16} height={16} />Google Play<Icon name="external" size={13} />
+      </a>
+    </header>
+  )
+}
+
 function Hero({ t }: { t: T }) {
   const age = daysSince(t.created_at)
   return (
     <section className="td-hero">
-      <div className="td-id">
-        <AppIcon app={t.app} size={72} />
-        <div className="td-name">
-          <Category id={t.app.category} />
-          <h1>{t.app.name}</h1>
-        </div>
-        <a className="td-store" href={listingUrl(t.app.package_name)} target="_blank" rel="noreferrer">
-          <img src={PLAY} alt="" width={16} height={16} />Google Play<Icon name="external" size={13} />
-        </a>
-      </div>
       <ul className="td-facts">
         <li title={`Opened ${shortDate(t.created_at)}`}><Icon name="calendar" size={18} /><b>{age === 0 ? 'Today' : `${age}d ago`}</b><small>opened</small></li>
         <li><Icon name="clock" size={18} /><b>{VERIFY_DAYS} days</b><small>test</small></li>

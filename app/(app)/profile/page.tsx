@@ -6,7 +6,7 @@ import { deleteApp } from '../actions'
 import { ConfirmAction, RouteModal } from '../dialogs'
 import { IMPORT_HREF, PlayImport } from '../play'
 import { getMyApps, getMyTables, listingUrl } from '../queries'
-import { AppIcon, Chip, Note, TableCard } from '../ui'
+import { AppIcon, Note, TableCard } from '../ui'
 import CategorySelect from './category-select'
 import TabPanels from '../tabs'
 
@@ -35,24 +35,20 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
     <div className="card-grid">
       {apps.map(a => (
         <article key={a.id} className="app-card">
-          <div className="app-line">
-            <AppIcon app={a} size={48} />
-            <div>
+          <div className="app-top">
+            <AppIcon app={a} size={56} />
+            <div className="grow">
+              <CategorySelect id={a.id} value={a.category ?? null} />
               <strong>{a.name}</strong>
               <small className="mono">{a.package_name}</small>
             </div>
+            {a.tables > 0 && <span className="app-tables">{a.tables} table{a.tables > 1 ? 's' : ''} open</span>}
           </div>
           {a.short_description && <p className="app-desc">{a.short_description}</p>}
-          <div className="chips">
-            <CategorySelect id={a.id} value={a.category ?? null} />
-            <Chip>{a.tables ? `${a.tables} table${a.tables > 1 ? 's' : ''}` : 'No tables yet'}</Chip>
-          </div>
-          <div className="row">
-            <md-filled-tonal-button href={`/tables/new?app=${a.id}`}>Create table</md-filled-tonal-button>
-            <md-text-button href={listingUrl(a.package_name)} target="_blank" has-icon trailing-icon>
-              Google Play
-              <Icon slot="icon" name="external" size={18} />
-            </md-text-button>
+          <footer className="app-foot">
+            <a className="info-btn" href={listingUrl(a.package_name)} target="_blank" rel="noreferrer" aria-label="Open on Google Play" title="Open on Google Play">
+              <img src="/google-play-icon.svg" alt="" width={18} height={18} />
+            </a>
             <ConfirmAction
               label="Remove app" icon="trash" confirm="Remove app" action={deleteApp.bind(null, a.id)}
               title={`Remove ${a.name}?`}
@@ -60,7 +56,8 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
                 ? `Its ${a.tables > 1 ? `${a.tables} tables are` : 'table is'} deleted too: testers lose their progress, and seats nobody took come back as credits. You can add the app again from Google Play.`
                 : 'It disappears from your apps. You can add it again from Google Play anytime.'}
             />
-          </div>
+            <md-filled-tonal-button href={`/tables/new?app=${a.id}`} has-icon><Icon slot="icon" name="plus" size={18} />Create table</md-filled-tonal-button>
+          </footer>
         </article>
       ))}
     </div>
@@ -74,7 +71,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
       <TabPanels
         label="My apps sections" initial={tab}
         tabs={(Object.keys(TABS) as Tab[]).map(k => ({ key: k, label: TABS[k], count: counts[k], href: k === 'testing' ? '/profile' : `/profile?tab=${k}` }))}
-        actions={{ apps: <md-filled-tonal-button href={IMPORT_HREF} has-icon><Icon slot="icon" name="plus" />Add apps</md-filled-tonal-button> }}
+        actions={{ apps: apps.length > 0 && <md-filled-tonal-button href={IMPORT_HREF} has-icon><Icon slot="icon" name="plus" />Add apps</md-filled-tonal-button> }}
         panels={{ testing: testingPanel, hosting: hostingPanel, apps: appsPanel }}
       />
 
