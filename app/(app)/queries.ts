@@ -20,6 +20,7 @@ export type Table = {
   mine: boolean
   myStatus?: TesterStatus
   myStreak?: string | null // start of my current 14-day run
+  hostTests?: number // how many apps the host is testing for others (supabase/014_credits.sql host_giving)
 }
 
 const TABLE_COLS = 'id, seats, filled, notes, group_email, created_at, owner_id, app:apps(name, package_name, icon_url, category, description), owner:profiles!tables_owner_id_fkey(display_name, avatar_url)'
@@ -40,25 +41,31 @@ async function session() {
   return { user, sb: await createClient() }
 }
 
+/** [pending]: tests in progress (installed), each +1 credit once it reaches day 14. */
 export const getProfile = cache(async () => {
   const { user, sb } = await session()
-  const { data, error } = await sb.from('profiles').select('display_name, credits, onboarded_at').eq('id', user.id).single()
+  const [{ data, error }, { count }] = await Promise.all([
+    sb.from('profiles').select('display_name, credits, onboarded_at').eq('id', user.id).single(),
+    sb.from('table_members').select('table_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'installed'),
+  ])
   if (error) fail(error)
-  return data as { display_name: string; credits: number; onboarded_at: string | null }
+  return { ...(data as { display_name: string; credits: number; onboarded_at: string | null }), pending: count ?? 0 }
 })
 
 // ponytail: newest 100 tables by others + all my memberships; add pagination when the list outgrows that.
 /** Home's tables: everyone else's (mine are under My apps → Hosting), with my status where I joined. */
 export async function getTables(): Promise<Table[]> {
   const { user, sb } = await session()
-  const [tables, members] = await Promise.all([
-    sb.from('tables').select(LIST_COLS).neq('owner_id', user.id).order('created_at', { ascending: false }).limit(100),
+  const [tables, members, giving] = await Promise.all([
+    sb.from('tables').select(LIST_COLS).order('created_at', { ascending: false }).limit(100),
     sb.from('table_members').select('table_id, status, streak_start').eq('user_id', user.id),
+    sb.rpc('host_giving'),
   ])
   if (tables.error) fail(tables.error)
   const my = new Map((members.data ?? []).map(m => [m.table_id as string, m]))
+  const gives = new Map(((giving.data ?? []) as { user_id: string; tests: number }[]).map(g => [g.user_id, g.tests]))
   return (tables.data as unknown as Table[]).map(t => ({
-    ...t, mine: t.owner_id === user.id,
+    ...t, mine: t.owner_id === user.id, hostTests: gives.get(t.owner_id) ?? 0,
     myStatus: my.get(t.id)?.status as TesterStatus | undefined, myStreak: my.get(t.id)?.streak_start as string | null | undefined,
   }))
 }

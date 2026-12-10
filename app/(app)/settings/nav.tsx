@@ -5,6 +5,7 @@ import { PlatformLogo } from '../ui'
 
 const SECTIONS: [id: string, label: string, icon: IconName][] = [
   ['profile', 'Profile', 'profile'],
+  ['stats', 'Your stats', 'chart'],
   ['appearance', 'Appearance', 'sun'],
   ['testing', 'Testing', 'phone'],
   ['play', 'Google Play', 'external'],

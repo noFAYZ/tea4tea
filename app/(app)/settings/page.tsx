@@ -13,6 +13,8 @@ import { getDevices, getPlayEmail } from '../queries'
 import { Note, PlatformLogo, shortDate } from '../ui'
 import { PasswordForm, PlayEmailForm, ProfileForm, ThemePicker } from './forms'
 import SettingsNav from './nav'
+import YourStats from './stats'
+import { Suspense } from 'react'
 
 export const metadata = { title: 'Settings · tea4tea' }
 
@@ -62,6 +64,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <Avatar user={user} size={72} />
             <ProfileForm name={user.name} />
           </div>
+        </Section>
+
+        <Section id="stats" icon="chart" title="Your stats" desc="Credits, tests and tables at a glance.">
+          <Suspense fallback={<div className="skel" style={{ height: 320, borderRadius: 20 }} />}><YourStats /></Suspense>
         </Section>
 
         <Section id="appearance" icon="sun" title="Appearance" desc="Pick a brew. System follows your device.">

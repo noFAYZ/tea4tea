@@ -13,7 +13,8 @@ export function ProfileForm({ name }: { name: string }) {
   const [state, action, pending] = useActionState(updateProfile, null)
   return (
     <form action={action} className="fields grow">
-      <md-outlined-text-field label="Display name" name="name" value={name} required maxlength={60} autocomplete="name" />
+      {/* inputmode/type/autocomplete spelled out: the element reflects them onto itself, and SSR must match */}
+      <md-outlined-text-field inputmode="" type="text" label="Display name" name="name" value={name} required maxlength={60} autocomplete="name" />
       <Note state={state} />
       <div className="row-end">
         <md-filled-button type="submit" disabled={pending}>{pending ? 'Saving…' : 'Save'}</md-filled-button>
@@ -26,7 +27,7 @@ export function PlayEmailForm({ value }: { value: string }) {
   const [state, action, pending] = useActionState(setPlayEmail, null)
   return (
     <form action={action} className="fields">
-      <md-outlined-text-field
+      <md-outlined-text-field inputmode=""
         label="Google Play email" name="play_email" type="email" value={value} autocomplete="email"
         supporting-text="The Google account on your phone's Play Store. Leave empty to use your sign-in email."
       />
@@ -42,8 +43,8 @@ export function PasswordForm() {
   const [state, action, pending] = useActionState(changePassword, null)
   return (
     <form action={action} className="fields">
-      <md-outlined-text-field label="New password" name="password" type="password" required minlength={8} autocomplete="new-password" supporting-text="At least 8 characters" />
-      <md-outlined-text-field label="Confirm new password" name="confirm" type="password" required autocomplete="new-password" />
+      <md-outlined-text-field inputmode="" label="New password" name="password" type="password" required minlength={8} autocomplete="new-password" supporting-text="At least 8 characters" />
+      <md-outlined-text-field inputmode="" label="Confirm new password" name="confirm" type="password" required autocomplete="new-password" />
       <Note state={state} />
       <div className="row-end">
         <md-filled-tonal-button type="submit" disabled={pending}>{pending ? 'Updating…' : 'Update password'}</md-filled-tonal-button>

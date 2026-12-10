@@ -12,7 +12,8 @@ const PACKS = [
 const CHECKOUT = process.env.NEXT_PUBLIC_CREDITS_CHECKOUT_URL
 
 /** Header credits pill → dropdown: balance up top, two packs, one buy button. */
-export default function CreditsMenu({ credits }: { credits: number }) {
+/** [pending]: tests in progress; each becomes +1 on its day 14. */
+export default function CreditsMenu({ credits, pending }: { credits: number; pending: number }) {
   const btn = useRef<HTMLButtonElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const [pick, setPick] = useState(0)
@@ -24,10 +25,11 @@ export default function CreditsMenu({ credits }: { credits: number }) {
   }
   return (
     <>
-      <button ref={btn} className="credits" popoverTarget="credits-pop" onClick={place} title={`${credits} credits`}>
+      <button ref={btn} className="credits" popoverTarget="credits-pop" onClick={place} title={`${credits} credits${pending ? `, ${pending} pending` : ''}`}>
         <Icon name="coin" />
         {credits}
         <span className="sr-only"> credits</span>
+        {pending > 0 && <small className="pending">+{pending}<span className="sr-only"> pending</span></small>}
       </button>
       <div ref={pop} id="credits-pop" popover="auto" className="credits-pop">
         <div className="wallet-hero">
@@ -36,6 +38,7 @@ export default function CreditsMenu({ credits }: { credits: number }) {
           <span>credits</span>
           <Icon name="coin" size={72} />
         </div>
+        {pending > 0 && <p className="wallet-pending">+{pending} on the way · each lands when its test reaches day 14</p>}
 
         <div className="packs" role="radiogroup" aria-label="Top up">
           {PACKS.map((x, i) => (

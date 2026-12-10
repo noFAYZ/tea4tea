@@ -6,6 +6,7 @@ import logo from '@/app/logo.png'
 import { getTables, type Table } from '../queries'
 import { TableCard } from '../ui'
 import TabPanels from '../tabs'
+import { HostButton } from '../host'
 
 const tabs = {
   open: { label: 'Open', href: '/home', empty: ['No open tables', 'Check back soon, or host one for your own app.'] },
@@ -24,7 +25,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
         <div className="welcome-copy">
           <h1 className="headline">Welcome back, <em>{first}</em>.</h1>
           <div className="row">
-            <md-filled-button href="/tables/new">Host a table</md-filled-button>
+            <HostButton>Host a table</HostButton>
           </div>
         </div>
         <Image src={logo} alt="" className="cups" sizes="128px" />
@@ -39,9 +40,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
 
 async function TableTabs({ tab: q }: { tab: Promise<string | undefined> }) {
   const [tab, all] = await Promise.all([q, getTables()])
-  // One pass: your own tables live under My apps → Hosting.
+  // One pass. Open = every table, yours (marked Hosting) included; ones you joined only while they still have seats.
   const lists: Record<Tab, Table[]> = { open: [], joined: [] }
-  for (const t of all) if (t.myStatus) lists.joined.push(t); else if (!t.mine) lists.open.push(t)
+  for (const t of all) {
+    if (t.myStatus) lists.joined.push(t)
+    if (!t.myStatus || t.filled < t.seats) lists.open.push(t)
+  }
+  // Seats left first; then hosts who test others' apps the most (giving back gets your table seen); then newest.
+  lists.open.sort((a, b) => Number(b.filled < b.seats) - Number(a.filled < a.seats) || (b.hostTests ?? 0) - (a.hostTests ?? 0))
   const keys = Object.keys(tabs) as Tab[]
   return (
     <TabPanels

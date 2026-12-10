@@ -9,6 +9,7 @@ import { getMyApps, getMyTables, listingUrl } from '../queries'
 import { AppIcon, Note, TableCard } from '../ui'
 import CategorySelect from './category-select'
 import TabPanels from '../tabs'
+import { HostButton } from '../host'
 
 export const metadata = { title: 'My apps · tea4tea' }
 
@@ -26,11 +27,11 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   const testingPanel = joined.length ? (
     <div className="card-grid">{joined.map(t => <TableCard key={t.id} t={t} />)}</div>
   ) : (
-    <Empty title="No tables joined yet" text="Join a table, test the app and earn a credit for each verified test." href="/home" cta="Browse open tables" />)
+    <Empty title="No tables joined yet" text="Join a table, test the app and earn a credit for each verified test." cta={<md-filled-button href="/home">Browse open tables</md-filled-button>} />)
   const hostingPanel = hosting.length ? (
     <div className="card-grid">{hosting.map(t => <TableCard key={t.id} t={t} />)}</div>
   ) : (
-    <Empty title="Not hosting yet" text="Open a table for one of your apps and get real testers. One credit per seat." href="/tables/new" cta="Create a table" />)
+    <Empty title="Not hosting yet" text="Open a table for one of your apps and get real testers. One credit per seat." cta={<HostButton>Create a table</HostButton>} />)
   const appsPanel = apps.length ? (
     <div className="card-grid">
       {apps.map(a => (
@@ -56,13 +57,13 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
                 ? `Its ${a.tables > 1 ? `${a.tables} tables are` : 'table is'} deleted too: testers lose their progress, and seats nobody took come back as credits. You can add the app again from Google Play.`
                 : 'It disappears from your apps. You can add it again from Google Play anytime.'}
             />
-            <md-filled-tonal-button href={`/tables/new?app=${a.id}`} has-icon><Icon slot="icon" name="plus" size={18} />Create table</md-filled-tonal-button>
+            <HostButton app={a.id} tonal>Create table</HostButton>
           </footer>
         </article>
       ))}
     </div>
   ) : (
-    <Empty title="No apps yet" text="Connect your Google Play Console to pick the apps you want testers for." href={IMPORT_HREF} cta="Add apps from Google Play" />)
+    <Empty title="No apps yet" text="Connect your Google Play Console to pick the apps you want testers for." cta={<md-filled-button href={IMPORT_HREF}>Add apps from Google Play</md-filled-button>} />)
 
   return (
     <main className="page">
@@ -87,12 +88,12 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   )
 }
 
-function Empty({ title, text, href, cta }: { title: string; text: string; href: string; cta: string }) {
+function Empty({ title, text, cta }: { title: string; text: string; cta: React.ReactNode }) {
   return (
     <div className="empty">
       <h2>{title}</h2>
       <p className="muted">{text}</p>
-      <md-filled-button href={href}>{cta}</md-filled-button>
+      {cta}
     </div>
   )
 }

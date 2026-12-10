@@ -14,7 +14,7 @@ export default function GroupField({ group, href, action }: { group: string | nu
   )
   return (
     <form action={action} className="row group-edit">
-      <md-outlined-text-field name="group" aria-label="Group email or link" value={group ?? ''} placeholder="testers@googlegroups.com" />
+      <md-outlined-text-field inputmode="" type="text" autocomplete="off" name="group" aria-label="Group email or link" value={group ?? ''} placeholder="testers@googlegroups.com" />
       <md-filled-tonal-button type="submit">Save</md-filled-tonal-button>
       {group && <md-text-button type="button" onClick={() => setEditing(false)}>Cancel</md-text-button>}
     </form>

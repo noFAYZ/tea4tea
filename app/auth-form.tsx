@@ -46,9 +46,9 @@ export default function AuthForm({ mode, error }: { mode: 'login' | 'signup'; er
           <div className="or"><md-divider /><span>or with email</span><md-divider /></div>
 
           <form action={formAction} className="fields">
-            {!isLogin && <md-outlined-text-field label="Name" name="name" required autocomplete="name" />}
-            <md-outlined-text-field label="Email" name="email" type="email" required autocomplete="email" />
-            <md-outlined-text-field
+            {!isLogin && <md-outlined-text-field inputmode="" type="text" label="Name" name="name" required autocomplete="name" />}
+            <md-outlined-text-field inputmode="" label="Email" name="email" type="email" required autocomplete="email" />
+            <md-outlined-text-field inputmode=""
               label="Password" name="password" type="password" required
               minlength={isLogin ? undefined : 8}
               supporting-text={isLogin ? undefined : 'At least 8 characters'}

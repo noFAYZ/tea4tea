@@ -6,8 +6,15 @@ import { isCategory } from '@/utils/categories'
 import { deleteConnection, getAccessToken, importPlayApps } from '@/utils/play'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { createClient, getUser } from '@/utils/supabase/server'
+import { getMyApps, getProfile } from './queries'
 
 // Credit/seat rules live in the Postgres functions (supabase/schema.sql); these just call them.
+
+/** What the Host a table modal needs (app/(app)/host.tsx): your apps and credits. */
+export async function hostData() {
+  const [apps, { credits }] = await Promise.all([getMyApps(), getProfile()])
+  return { apps, credits }
+}
 
 export async function createTable(_: FormState, form: FormData): Promise<FormState> {
   const supabase = await createClient()

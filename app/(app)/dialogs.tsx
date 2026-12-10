@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { Icon, type IconName } from '@/app/icons'
 
 /** Text button that opens a confirm dialog; confirming submits the (server) action. */
@@ -34,29 +34,6 @@ export function RouteModal({ title, closeHref, children }: { title: string; clos
   useEffect(() => { ref.current?.showModal() }, [])
   return (
     <dialog ref={ref} className="sheet wide" onClose={() => router.replace(closeHref, { scroll: false })}>
-      <div className="sheet-head">
-        <h2>{title}</h2>
-        <button type="button" className="info-btn" aria-label="Close" onClick={() => ref.current?.close()}>
-          <Icon name="close" size={20} />
-        </button>
-      </div>
-      {children}
-    </dialog>
-  )
-}
-
-/** Modal for an intercepted route: open while rendered; closing goes back to the page underneath. */
-/** [exit]: where closing goes when there's no in-app page to go back to (a direct visit or reload). */
-export function BackModal({ path, title, exit, children }: { path: string; title: string; exit?: string; children: React.ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const router = useRouter()
-  // A slot keeps its last page after client navigation, so the modal hides itself once the URL moves on
-  // (e.g. after opening the table). No [...catchAll] in the slot: inside the (app) group it claimed /login.
-  const here = usePathname() === path
-  useEffect(() => { if (here) ref.current?.showModal() }, [here])
-  if (!here) return null
-  return (
-    <dialog ref={ref} className="sheet wide" onClose={() => exit ? router.replace(exit) : router.back()} aria-label={title}>
       <div className="sheet-head">
         <h2>{title}</h2>
         <button type="button" className="info-btn" aria-label="Close" onClick={() => ref.current?.close()}>

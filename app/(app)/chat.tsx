@@ -57,6 +57,7 @@ const sb = () => browserClient()
 
 // ── Photos and videos: private bucket "chat" (supabase/013_media.sql), shown through signed links ──
 const MAX_FILE = 50 * 1024 * 1024
+const MAX_FILES = 10 // per send
 const signed = new Map<string, string>() // ponytail: links last a day and the map lives as long as the tab; re-sign on expiry if tabs stay open that long
 async function sign(paths: string[]) {
   const todo = [...new Set(paths)].filter(p => !signed.has(p))
@@ -147,6 +148,7 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
   const [query, setQuery] = useState('')
   const [showContacts, setShowContacts] = useState(false) // left column: chats, or your contacts
   const [perm, setPerm] = useState(() => typeof Notification === 'undefined' ? 'denied' : Notification.permission)
+  const [viewing, setViewing] = useState<string | null>(null) // photo open in the viewer
 
   useEffect(() => set({ unread }), [unread])
 
@@ -204,35 +206,42 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
 
   useEffect(() => {
     if (!open) return
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') set({ open: false }) }
+    // Esc in the photo viewer (or another dialog) closes just that.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) set({ open: false }) }
     document.addEventListener('keydown', esc)
     return () => document.removeEventListener('keydown', esc)
   }, [open])
 
-  /** True when sent; on failure the composer keeps the text and the file. */
-  const send = useCallback(async (body: string, file: File | null) => {
-    if (!other) return false
+  /** One message per file, the text going with the last one (as in other chat apps). Returns null when all
+   *  went; otherwise the files still to send, and the composer keeps them and the text. */
+  const send = useCallback(async (body: string, files: File[]) => {
+    if (!other) return files
     setError('')
-    let media: { media_path: string; media_type: 'image' | 'video' } | null = null
-    if (file) {
-      const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : null
-      if (!kind) { setError('Send a photo or a video.'); return false }
-      if (file.size > MAX_FILE) { setError('Files can be up to 50 MB.'); return false }
-      const path = `${me}/${other}/${crypto.randomUUID()}.${file.name.split('.').pop()?.toLowerCase() || (kind === 'video' ? 'mp4' : 'jpg')}`
-      const up = await sb().storage.from('chat').upload(path, file, { contentType: file.type })
-      if (up.error) { setError(/row-level security/.test(up.error.message) ? 'You can only message people you share a table with.' : up.error.message || 'Couldn’t upload the file.'); return false }
-      media = { media_path: path, media_type: kind }
+    if (files.some(f => !/^(image|video)\//.test(f.type))) { setError('Send photos or videos.'); return files }
+    if (files.some(f => f.size > MAX_FILE)) { setError('Files can be up to 50 MB each.'); return files }
+    const refused = 'You can only message people you share a table with.'
+    const jobs = files.length ? files : [null]
+    for (let i = 0; i < jobs.length; i++) {
+      const file = jobs[i]
+      let media: { media_path: string; media_type: 'image' | 'video' } | null = null
+      if (file) {
+        const kind = file.type.startsWith('video/') ? 'video' : 'image'
+        const path = `${me}/${other}/${crypto.randomUUID()}.${file.name.split('.').pop()?.toLowerCase() || (kind === 'video' ? 'mp4' : 'jpg')}`
+        const up = await sb().storage.from('chat').upload(path, file, { contentType: file.type })
+        if (up.error) { setError(/row-level security/.test(up.error.message) ? refused : up.error.message || 'Couldn’t upload the file.'); return files.slice(i) }
+        media = { media_path: path, media_type: kind }
+      }
+      const { data, error } = await sb().from('messages').insert({ recipient_id: other, body: i === jobs.length - 1 ? body : '', ...media }).select().single()
+      if (error) {
+        if (media) sb().storage.from('chat').remove([media.media_path]) // don't leave an orphan behind
+        setError(error.code === '42501' ? refused : error.message ?? 'Couldn’t send. Try again.')
+        return files.slice(i)
+      }
+      if (media) await sign([media.media_path])
+      setThread(t => t && !t.messages.some(x => x.id === data.id) ? { ...t, messages: [...t.messages, data as Message] } : t) // Realtime may have added it already
     }
-    const { data, error } = await sb().from('messages').insert({ recipient_id: other, body, ...media }).select().single()
-    if (error) {
-      if (media) sb().storage.from('chat').remove([media.media_path]) // don't leave an orphan behind
-      setError(error.code === '42501' ? 'You can only message people you share a table with.' : error.message ?? 'Couldn’t send. Try again.')
-      return false
-    }
-    if (media) await sign([media.media_path])
-    setThread(t => t && !t.messages.some(x => x.id === data.id) ? { ...t, messages: [...t.messages, data as Message] } : t) // Realtime may have added it already
     loadInbox(me).then(setInbox).catch(() => {}) // move this chat to the top
-    return true
+    return null
   }, [other, me])
 
   const toggleContact = async () => {
@@ -353,7 +362,7 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
                   return (
                     <li key={m.id} className={m.sender_id === me ? 'mine' : undefined}>
                       {gap && <span className="chat-time"><When iso={m.created_at} full /></span>}
-                      {m.media_path && <Media path={m.media_path} kind={m.media_type} />}
+                      {m.media_path && <Media path={m.media_path} kind={m.media_type} onOpen={setViewing} />}
                       {m.body && <p>{m.body}</p>}
                     </li>
                   )
@@ -364,6 +373,10 @@ export function ChatDock({ me, unread }: { me: string; unread: number }) {
             {t.canWrite
               ? <Composer key={t.person.id} name={t.person.display_name} send={send} />
               : <p className="chat-none">You can message people you share a table with, or who wrote to you.</p>}
+            {viewing && (
+              <Viewer at={viewing} onMove={setViewing} onClose={() => setViewing(null)}
+                paths={t.messages.flatMap(m => m.media_type === 'image' && m.media_path ? [m.media_path] : [])} />
+            )}
           </>
         )}
       </div>
@@ -382,57 +395,85 @@ function TableStatus({ s, streak }: { s: string; streak: string | null }) {
 }
 const MAX = 2000
 
-/** A photo opens full size in a new tab; a video plays in place. */
-function Media({ path, kind }: { path: string; kind: Message['media_type'] }) {
+/** A photo opens in the viewer; a video plays in place. */
+function Media({ path, kind, onOpen }: { path: string; kind: Message['media_type']; onOpen: (path: string) => void }) {
   const url = signed.get(path)
   if (!url) return <span className="chat-media missing">{kind === 'video' ? 'Video' : 'Photo'} unavailable</span>
   return kind === 'video'
     ? <video className="chat-media" src={url} controls preload="metadata" playsInline />
-    : <a href={url} target="_blank" rel="noreferrer" className="chat-media"><img src={url} alt="Photo" loading="lazy" /></a>
+    : <button type="button" className="chat-media" aria-label="View photo" onClick={() => onOpen(path)}><img src={url} alt="Photo" loading="lazy" /></button>
 }
 
-/** Enter sends, Shift+Enter adds a line; attach (or paste) one photo or video. Text and file clear only once saved. */
-function Composer({ name, send }: { name: string; send: (body: string, file: File | null) => Promise<boolean> }) {
+/** Full-size photo over everything: arrows (or ← →) step through the chat's photos; Esc, ✕ or a click outside closes. */
+function Viewer({ paths, at, onMove, onClose }: { paths: string[]; at: string; onMove: (p: string) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+  const i = paths.indexOf(at)
+  const step = (d: number) => { const p = paths[i + d]; if (p) onMove(p) }
+  return (
+    <dialog ref={ref} className="viewer" aria-label="Photo" onClose={onClose}
+      onClick={e => { if (e.target === e.currentTarget) ref.current?.close() }}
+      onKeyDown={e => { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1) }}>
+      <img src={signed.get(at)} alt="Photo" />
+      <div className="viewer-bar">
+        {paths.length > 1 && <span>{i + 1} / {paths.length}</span>}
+        <a href={signed.get(at)} target="_blank" rel="noreferrer" className="info-btn" aria-label="Open original" title="Open original"><Icon name="external" size={20} /></a>
+        <button type="button" className="info-btn" aria-label="Close" autoFocus onClick={() => ref.current?.close()}><Icon name="close" size={20} /></button>
+      </div>
+      {i > 0 && <button type="button" className="viewer-nav prev" aria-label="Previous photo" onClick={() => step(-1)}><Icon name="back" size={22} /></button>}
+      {i < paths.length - 1 && <button type="button" className="viewer-nav next" aria-label="Next photo" onClick={() => step(1)}><Icon name="back" size={22} /></button>}
+    </dialog>
+  )
+}
+
+/** Enter sends, Shift+Enter adds a line; attach (or paste) up to 10 photos and videos. Text and files clear once sent. */
+function Composer({ name, send }: { name: string; send: (body: string, files: File[]) => Promise<File[] | null> }) {
   const [text, setText] = useState('')
-  const [file, setFile] = useState<File | null>(null)
+  const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   const body = text.trim()
-  // Object URL for the preview, revoked when the file changes.
-  const [thumb, setThumb] = useState<string | null>(null)
+  const add = (list: File[]) => setFiles(f => [...f, ...list.filter(x => /^(image|video)\//.test(x.type))].slice(0, MAX_FILES))
+  // Object URLs for the previews, revoked when the list changes.
+  const [thumbs, setThumbs] = useState<string[]>([])
   useEffect(() => {
-    if (!file) { setThumb(null); return }
-    const u = URL.createObjectURL(file); setThumb(u)
-    return () => URL.revokeObjectURL(u)
-  }, [file])
+    const urls = files.map(f => URL.createObjectURL(f)); setThumbs(urls)
+    return () => urls.forEach(u => URL.revokeObjectURL(u))
+  }, [files])
   const submit = async () => {
-    if ((!body && !file) || busy) return
+    if ((!body && !files.length) || busy) return
     setBusy(true)
-    if (await send(body, file)) { setText(''); setFile(null) }
+    const left = await send(body, files)
+    if (left) setFiles(left) // partly sent: keep what's left, and the text
+    else { setText(''); setFiles([]) }
     setBusy(false)
   }
   return (
     <form className="chat-compose" onSubmit={e => { e.preventDefault(); submit() }}>
-      {file && thumb && (
-        <div className="chat-attach">
-          {file.type.startsWith('video/') ? <video src={thumb} muted /> : <img src={thumb} alt="" />}
-          <span>{busy ? 'Sending…' : file.name}</span>
-          <button type="button" className="info-btn" aria-label="Remove attachment" disabled={busy} onClick={() => setFile(null)}><Icon name="close" size={18} /></button>
-        </div>
+      {files.length > 0 && (
+        <ul className="chat-attach" aria-label="Attachments">
+          {files.map((f, i) => (
+            <li key={thumbs[i] ?? i}>
+              {thumbs[i] && (f.type.startsWith('video/') ? <video src={thumbs[i]} muted /> : <img src={thumbs[i]} alt={f.name} />)}
+              <button type="button" aria-label={`Remove ${f.name}`} disabled={busy} onClick={() => setFiles(l => l.filter(x => x !== f))}><Icon name="close" size={14} /></button>
+            </li>
+          ))}
+          <li className="chat-attach-note">{busy ? 'Sending…' : files.length === MAX_FILES ? `Up to ${MAX_FILES}` : `${files.length} of ${MAX_FILES}`}</li>
+        </ul>
       )}
       <div className="chat-box">
-        <input ref={picker} type="file" accept="image/*,video/*" hidden onChange={e => { setFile(e.target.files?.[0] ?? null); e.target.value = '' }} />
-        <button type="button" className="chat-attach-btn" aria-label="Attach a photo or video" title="Photo or video" disabled={busy} onClick={() => picker.current?.click()}>
+        <input ref={picker} type="file" accept="image/*,video/*" multiple hidden onChange={e => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
+        <button type="button" className="chat-attach-btn" aria-label="Attach photos or videos" title="Photos or videos" disabled={busy || files.length >= MAX_FILES} onClick={() => picker.current?.click()}>
           <Icon name="image" size={20} />
         </button>
         <textarea
-          onPaste={e => { const f = [...e.clipboardData.files].find(x => /^(image|video)\//.test(x.type)); if (f) { e.preventDefault(); setFile(f) } }}
+          onPaste={e => { const list = [...e.clipboardData.files]; if (list.some(x => /^(image|video)\//.test(x.type))) { e.preventDefault(); add(list) } }}
           name="body" maxLength={MAX} rows={1} placeholder={`Message ${name}`} aria-label={`Message ${name}`} autoFocus
           value={text} onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
         />
         {text.length > MAX - 200 && <small className="chat-count">{MAX - text.length}</small>}
-        <button type="submit" className="chat-send" aria-label="Send" disabled={(!body && !file) || busy}><Icon name="send" size={18} /></button>
+        <button type="submit" className="chat-send" aria-label="Send" disabled={(!body && !files.length) || busy}><Icon name="send" size={18} /></button>
       </div>
     </form>
   )

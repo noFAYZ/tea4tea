@@ -5,6 +5,7 @@ import { unstable_cache } from 'next/cache'
 import { getUser } from '../utils/supabase/server'
 import { createAdminClient } from '../utils/supabase/admin'
 import Brand from './brand'
+import { Icon } from './icons'
 import { AppIcon, Category, PLATFORMS, PlatformLogo, Reward, SeatBar, shortDate } from '@/app/(app)/ui'
 import type { AppInfo } from '@/app/(app)/queries'
 import logo from './logo.png'
@@ -26,8 +27,14 @@ const openTables = unstable_cache(async () => {
   return ((data ?? []) as unknown as OpenTable[]).filter(t => !t.owner?.demo && t.filled < t.seats).slice(0, 6)
 }, ['landing-open-tables'], { revalidate: 60 })
 
+/** Welcome-bonus spots left (first 15 accounts, supabase/014_credits.sql). */
+const welcomeSpots = unstable_cache(async () => {
+  const { data } = await createAdminClient().rpc('welcome_spots_left')
+  return (data as number | null) ?? 0
+}, ['welcome-spots'], { revalidate: 60 })
+
 export default async function Landing() {
-  const [user, tables] = await Promise.all([getUser(), openTables()]) // the list is cached, so this costs a signed-in visitor nothing
+  const [user, tables, spots] = await Promise.all([getUser(), openTables(), welcomeSpots()]) // the list is cached, so this costs a signed-in visitor nothing
   if (user) redirect('/home')
   return (
     <>
@@ -43,6 +50,9 @@ export default async function Landing() {
             <span className="eyebrow"><i /> Android first · iOS, web &amp; desktop soon</span>
             <h1 className="display">Swap tests. Ship <em>sooner</em>.</h1>
             <p className="lede">tea4tea is a tester exchange for app makers. Test other people&apos;s apps to earn credits, then spend them on real testers for yours.</p>
+            {spots > 0 && (
+              <p className="spots"><Icon name="coin" size={18} />The first 15 developers get 12 free credits · <b>{spots} {spots === 1 ? 'spot' : 'spots'} left</b></p>
+            )}
             <div className="row">
               <md-filled-button class="lg" href="/signup">Get started, it&apos;s free</md-filled-button>
               <md-outlined-button class="lg" href="/login">I have an account</md-outlined-button>

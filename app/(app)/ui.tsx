@@ -160,11 +160,13 @@ export function TableCard({ t }: { t: Table }) {
         <div className="grow">
           <Category id={t.app.category} />
           <strong>{t.app.name}</strong>
-          <small>{t.mine ? 'Your table' : `by ${t.owner.display_name}`} · {shortDate(t.created_at)}</small>
+          <small>{t.mine ? 'Your table' : `by ${t.owner.display_name}`} · {t.hostTests ? `tests ${t.hostTests} app${t.hostTests === 1 ? '' : 's'}` : shortDate(t.created_at)}</small>
         </div>
-        {!s && <span className="corner">{t.mine ? <Chip tone="primary">Hosting</Chip> : full ? <Chip>Full</Chip> : <Reward />}</span>}
+        {s
+          ? <span className="corner mid"><ProgressRing s={s} streak={t.myStreak} size={44} /></span>
+          : <span className="corner">{t.mine ? <Chip tone="primary">Hosting</Chip> : full ? <Chip>Full</Chip> : <Reward />}</span>}
       </div>
-      {s ? <div className="status-line"><StatusChip s={s} /><ProgressRing s={s} streak={t.myStreak} size={46} /></div> : <SeatBar filled={t.filled} seats={t.seats} />}
+      {s ? <div className="status-line"><StatusChip s={s} /></div> : <SeatBar filled={t.filled} seats={t.seats} />}
     </Link>
   )
 }

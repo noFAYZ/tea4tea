@@ -2,9 +2,9 @@
 import Link from 'next/link'
 import { useActionState, useRef, useState } from 'react'
 import { Icon } from '@/app/icons'
-import { createTable } from '../../actions'
-import type { MyApp } from '../../queries'
-import { AppIcon, PLATFORMS, Tip } from '../../ui'
+import { createTable } from './actions'
+import type { MyApp } from './queries'
+import { AppIcon, PLATFORMS, Tip } from './ui'
 
 const seatOptions = [12, 15, 20, 25]
 // Every imported app comes from Google Play, so the platform follows the app.
