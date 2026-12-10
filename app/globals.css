@@ -128,7 +128,7 @@ md-outlined-text-field { width: 100%; }
 
 /* ── Landing ── */
 .hero {
-  max-width: 1200px; margin: 0 auto; padding: 48px 24px 96px;
+  max-width: 1200px; margin: 0 auto; padding: 40px 24px 48px;
   display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 48px;
 }
 .hero-copy { display: grid; gap: 24px; justify-items: start; }
@@ -163,10 +163,28 @@ md-outlined-text-field { width: 100%; }
 .steam path:nth-child(3) { animation-delay: 1.6s; }
 .steam path:nth-child(4) { animation-delay: 2.4s; }
 
-/* Landing: open tables right under the hero (cards link to log in) */
-.landing-tables { max-width: 1200px; margin: 0 auto; padding: 0 24px 72px; display: grid; gap: 20px; }
-.landing-tables h2.eyebrow { justify-self: center; }
-@media (min-width: 960px) { .landing-tables .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Landing: open tables, a band of their own right under the hero (cards open the public table page) */
+.landing-tables {
+  max-width: 1200px; margin: 0 auto 72px; padding: 28px; display: grid; gap: 20px; border-radius: 40px;
+  background: var(--dots), var(--md-sys-color-surface-container-low);
+}
+.lt-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.lt-head h2 { font: 500 clamp(30px, 4vw, 44px)/1.05 var(--font-display), Georgia, serif; font-variation-settings: "SOFT" 100; letter-spacing: -.02em; margin-top: 6px; }
+.lt-live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--md-sys-color-primary); }
+.lt-live i { width: 8px; height: 8px; border-radius: 50%; background: #34a853; animation: pulse 2s var(--ease) infinite; }
+.landing-tables .table-card { background: var(--md-sys-color-surface); padding: 18px; }
+.landing-tables .table-card:hover { transform: translateY(-3px); }
+.landing-tables .table-card strong { font-size: 17px; }
+.lt-yours {
+  align-content: center; justify-items: center; text-align: center; gap: 4px; min-height: 140px;
+  background: transparent !important; border: 2px dashed var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant);
+}
+.lt-yours strong { color: var(--md-sys-color-on-surface); }
+.lt-yours:hover { border-color: var(--md-sys-color-primary); }
+.lt-plus { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 6px; border-radius: 50%; background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+/* fills the row whether there are 2 tables or 6 */
+@media (min-width: 640px) { .landing-tables .card-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); } }
+@media (max-width: 640px) { .landing-tables { margin: 0 12px 48px; padding: 20px 16px; border-radius: 32px; } }
 .features {
   max-width: 1200px; margin: 0 auto; padding: 0 24px 96px;
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
@@ -234,7 +252,7 @@ md-outlined-text-field { width: 100%; }
 /* ── Responsive ── */
 @media (max-width: 860px) {
   .hero { grid-template-columns: 1fr; padding-top: 24px; }
-  .hero-art { order: -1; max-width: 420px; justify-self: center; width: 100%; }
+  .hero-art { order: -1; max-width: 240px; justify-self: center; width: 100%; }
   .features { grid-template-columns: 1fr; }
   .auth { grid-template-columns: minmax(0, 1fr); padding: 0 8px; }
   .auth-art { display: none; }
@@ -930,7 +948,14 @@ button.credits { border: 0; cursor: pointer; font: inherit; font-weight: 700; }
 /* Balance: big number on a warm gradient, a giant faded coin as decoration. */
 .credits .pending { margin-left: 2px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgb(0 0 0 / .1); }
 .wallet-pending { margin: 0; padding: 8px 12px; border-radius: 12px; font-size: 12.5px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); }
-.spots { width: fit-content; display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 14px 6px 10px; border-radius: 999px; font-size: 14px; background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+/* Landing: welcome credits, 15 dots = 15 spots */
+.spots { width: fit-content; display: inline-flex; align-items: center; gap: 12px; margin: 0; padding: 5px 14px 5px 5px; border-radius: 999px; font-size: 14px; background: var(--md-sys-color-surface-container); }
+.spots-gift { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 999px; font-weight: 700; background: #d9f46a; color: #243000; }
+.spots-dots { display: inline-grid; grid-template-columns: repeat(15, 8px); gap: 3px; }
+.spots-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--md-sys-color-tertiary); }
+.spots-dots i.taken { background: var(--md-sys-color-outline-variant); }
+.spots b { font-weight: 700; color: var(--md-sys-color-on-surface); }
+@media (max-width: 420px) { .spots-dots { grid-template-columns: repeat(15, 6px); gap: 2px; } .spots-dots i { width: 6px; height: 6px; } }
 .wallet-hero {
   position: relative; overflow: hidden; display: flex; align-items: baseline; gap: 8px; padding: 18px 20px;
   border-radius: 22px; color: var(--md-sys-color-on-tertiary-container);

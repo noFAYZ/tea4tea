@@ -24,7 +24,7 @@ const openTables = unstable_cache(async () => {
   const { data } = await createAdminClient().from('tables')
     .select('id, slug, seats, filled, created_at, app:apps(name, package_name, icon_url, category), owner:profiles!tables_owner_id_fkey(demo)')
     .order('created_at', { ascending: false }).limit(40)
-  return ((data ?? []) as unknown as OpenTable[]).filter(t => !t.owner?.demo && t.filled < t.seats).slice(0, 6)
+  return ((data ?? []) as unknown as OpenTable[]).filter(t => !t.owner?.demo && t.filled < t.seats).slice(0, 5) // + the "your app here" card = 6
 }, ['landing-open-tables'], { revalidate: 60 })
 
 /** Welcome-bonus spots left (first 15 accounts, supabase/014_credits.sql). */
@@ -51,7 +51,13 @@ export default async function Landing() {
             <h1 className="display">Swap tests. Ship <em>sooner</em>.</h1>
             <p className="lede">tea4tea is a tester exchange for app makers. Test other people&apos;s apps to earn credits, then spend them on real testers for yours.</p>
             {spots > 0 && (
-              <p className="spots"><Icon name="coin" size={18} />The first 15 developers get 12 free credits · <b>{spots} {spots === 1 ? 'spot' : 'spots'} left</b></p>
+              // 15 seats at the welcome table: taken ones filled, the rest open
+              <p className="spots">
+                <span className="spots-gift"><Icon name="coin" size={16} />12 free credits</span>
+                <span className="spots-dots" aria-hidden="true">{Array.from({ length: 15 }, (_, i) => <i key={i} className={i < 15 - spots ? 'taken' : undefined} />)}</span>
+                <b>{spots} left</b>
+                <span className="sr-only">: the first 15 developers get 12 free credits.</span>
+              </p>
             )}
             <div className="row">
               <md-filled-button class="lg" href="/signup">Get started, it&apos;s free</md-filled-button>
@@ -74,12 +80,18 @@ export default async function Landing() {
 
         {tables.length > 0 && (
           <section className="landing-tables">
-            <h2 className="eyebrow"><i /> Open tables</h2>
+            <header className="lt-head">
+              <div>
+                <span className="lt-live"><i /> Live</span>
+                <h2>Open tables</h2>
+              </div>
+              <md-filled-tonal-button href="/signup">See all</md-filled-tonal-button>
+            </header>
             <div className="card-grid">
               {tables.map(t => (
                 <Link key={t.id} href={`/tables/${t.slug}`} className="table-card">
                   <div className="app-line">
-                    <AppIcon app={t.app} />
+                    <AppIcon app={t.app} size={56} />
                     <div className="grow">
                       <Category id={t.app.category} />
                       <strong>{t.app.name}</strong>
@@ -90,6 +102,11 @@ export default async function Landing() {
                   <SeatBar filled={t.filled} seats={t.seats} />
                 </Link>
               ))}
+              <Link href="/signup" className="table-card lt-yours">
+                <span className="lt-plus"><Icon name="plus" size={24} /></span>
+                <strong>Your app here</strong>
+                <small>Host a table, get testers</small>
+              </Link>
             </div>
           </section>
         )}
