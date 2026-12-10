@@ -10,7 +10,7 @@ export default function CopyEmails({ emails }: { emails: string[] }) {
   }
   return (
     <md-filled-tonal-button onClick={copy} disabled={!emails.length}>
-      {copied ? 'Copied!' : `Copy ${emails.length} tester email${emails.length === 1 ? '' : 's'}`}
+      {copied ? 'Copied!' : `Copy ${emails.length} email${emails.length === 1 ? '' : 's'}`}
     </md-filled-tonal-button>
   )
 }

@@ -63,7 +63,9 @@ export function ThemePicker({ current }: { current: string }) {
   const [theme, set] = useState(current)
   function pick(t: string) {
     set(t)
-    document.documentElement.style.colorScheme = t === 'system' ? '' : t // instant; the cookie keeps it on reload
+    // Instant; the cookie keeps it on reload.
+    if (t === 'system') delete document.documentElement.dataset.theme
+    else document.documentElement.dataset.theme = t
     setTheme(t)
   }
   return (

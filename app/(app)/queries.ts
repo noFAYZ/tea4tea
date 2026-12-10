@@ -6,7 +6,7 @@ import { createClient, getUser } from '@/utils/supabase/server'
 export type TesterStatus = 'joined' | 'installed' | 'feedback' | 'pending' | 'verified' | 'rejected'
 export type AppInfo = { name: string; package_name: string; icon_url?: string | null; category?: string | null; description?: string | null }
 export type MyApp = AppInfo & { id: string; tables: number; short_description: string | null }
-export type Member = { user_id: string; status: TesterStatus; streak_start: string | null; last_seen: string | null; profile: { display_name: string; avatar_url: string } }
+export type Member = { user_id: string; status: TesterStatus; streak_start: string | null; last_seen: string | null; group_at: string | null; optin_at: string | null; profile: { display_name: string; avatar_url: string } }
 export type Table = {
   id: string
   seats: number
@@ -16,13 +16,13 @@ export type Table = {
   created_at: string
   owner_id: string
   app: AppInfo
-  owner: { display_name: string }
+  owner: { display_name: string; avatar_url: string | null }
   mine: boolean
   myStatus?: TesterStatus
   myStreak?: string | null // start of my current 14-day run
 }
 
-const TABLE_COLS = 'id, seats, filled, notes, group_email, created_at, owner_id, app:apps(name, package_name, icon_url, category, description), owner:profiles!tables_owner_id_fkey(display_name)'
+const TABLE_COLS = 'id, seats, filled, notes, group_email, created_at, owner_id, app:apps(name, package_name, icon_url, category, description), owner:profiles!tables_owner_id_fkey(display_name, avatar_url)'
 // (!fkey hint: tables reaches profiles both via owner_id and via table_members, so PostgREST needs to be told which)
 
 // Supabase errors are plain objects; rethrow as Error so Next shows a real message and stack.
@@ -62,14 +62,17 @@ export async function getTables(): Promise<Table[]> {
 
 export async function getTable(id: string) {
   const { user, sb } = await session()
-  const { data, error } = await sb.from('tables').select(TABLE_COLS).eq('id', id).maybeSingle()
+  const [{ data, error }, me] = await Promise.all([
+    sb.from('tables').select(TABLE_COLS).eq('id', id).maybeSingle(),
+    sb.from('table_members').select('status, streak_start, last_seen, group_at, optin_at').eq('table_id', id).eq('user_id', user.id).maybeSingle(),
+  ])
   if (error && error.code !== '22P02') fail(error) // 22P02 = malformed uuid in the URL → 404
   if (!data) return null
   const t = data as unknown as Table
   const mine = t.owner_id === user.id
-  const [me, members, emails] = await Promise.all([
-    sb.from('table_members').select('status, streak_start, last_seen').eq('table_id', id).eq('user_id', user.id).maybeSingle(),
-    mine ? sb.from('table_members').select('user_id, status, streak_start, last_seen, profile:profiles(display_name, avatar_url)').eq('table_id', id).order('joined_at') : null,
+  // Host-only extras: a second round trip, but only on your own table.
+  const [members, emails] = await Promise.all([
+    mine ? sb.from('table_members').select('user_id, status, streak_start, last_seen, group_at, optin_at, profile:profiles(display_name, avatar_url)').eq('table_id', id).order('joined_at') : null,
     mine ? sb.rpc('tester_emails', { p_table: id }) : null,
   ])
   return {
@@ -78,6 +81,8 @@ export async function getTable(id: string) {
     myStatus: me.data?.status as TesterStatus | undefined,
     myStreak: me.data?.streak_start as string | null | undefined,
     myLastSeen: me.data?.last_seen as string | null | undefined,
+    myGroup: !!me.data?.group_at,
+    myOptin: !!me.data?.optin_at,
     members: (members?.data ?? []) as unknown as Member[],
     emails: (emails?.data ?? []) as string[],
   }
@@ -126,4 +131,10 @@ export const getPlayEmail = cache(async () => {
   const { user, sb } = await session()
   const { data } = await sb.from('profiles').select('play_email').eq('id', user.id).single()
   return (data?.play_email as string | null) || user.email
+})// ── Chat (the dock in app/(app)/chat.tsx loads the rest in the browser) ──
+
+export const getUnreadCount = cache(async () => {
+  const { user, sb } = await session()
+  const { count } = await sb.from('messages').select('id', { count: 'exact', head: true }).eq('recipient_id', user.id).is('read_at', null)
+  return count ?? 0
 })

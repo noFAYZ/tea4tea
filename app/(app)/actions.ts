@@ -10,18 +10,40 @@ import { createClient, getUser } from '@/utils/supabase/server'
 // Credit/seat rules live in the Postgres functions (supabase/schema.sql); these just call them.
 
 export async function createTable(_: FormState, form: FormData): Promise<FormState> {
-  const { data, error } = await (await createClient()).rpc('create_table', {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('create_table', {
     p_app: String(form.get('app') ?? ''),
     p_seats: Number(form.get('seats')),
     p_notes: String(form.get('notes') ?? ''),
   })
   if (error) return { error: error.message }
+  // The form already checks the group's shape. If the database still refuses it, the table stays open
+  // and its page shows the empty group field to try again (an error here would invite a duplicate table).
+  const group = String(form.get('group') ?? '').trim()
+  if (group) await supabase.rpc('set_table_group', { p_table: data, p_group: group })
   revalidatePath('/', 'layout')
   redirect(`/tables/${data}`)
 }
 
 export async function joinTable(id: string) {
   const { error } = await (await createClient()).rpc('join_table', { p_table: id })
+  back(id, error)
+}
+
+// Tester ticks (or unticks) a sub-step of getting access: group | optin | install (supabase/010_steps.sql).
+export async function setStep(id: string, step: 'group' | 'optin' | 'install', done: boolean) {
+  const { error } = await (await createClient()).rpc('set_step', { p_table: id, p_step: step, p_done: done })
+  back(id, error)
+}
+
+// Re-read the table: the phone reports installs on its own (on open, and twice a day); the web can't reach it.
+export async function refreshTable(id: string) {
+  back(id, null)
+}
+
+// 14 days after a self-reported install: verified, +1 credit.
+export async function claimCredit(id: string) {
+  const { error } = await (await createClient()).rpc('claim_credit', { p_table: id })
   back(id, error)
 }
 

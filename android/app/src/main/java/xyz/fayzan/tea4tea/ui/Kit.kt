@@ -1,5 +1,11 @@
 package xyz.fayzan.tea4tea.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.PlainTooltip
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -83,14 +89,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import xyz.fayzan.tea4tea.Auth
+import xyz.fayzan.tea4tea.Member
 import xyz.fayzan.tea4tea.R
 import xyz.fayzan.tea4tea.Table
 import xyz.fayzan.tea4tea.VERIFY_DAYS
 import xyz.fayzan.tea4tea.categoryLabel
 import xyz.fayzan.tea4tea.shortDate
+import xyz.fayzan.tea4tea.daysSince
 import xyz.fayzan.tea4tea.testDays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,6 +114,8 @@ sealed interface Route {
     data class NewTable(val appId: String? = null) : Route
     data object Import : Route
     data object Settings : Route
+    data object Messages : Route
+    data class Chat(val userId: String) : Route
 }
 
 object Nav {
@@ -124,7 +135,19 @@ object Bus {
     var version by mutableIntStateOf(0)
         private set
     fun changed() { version++ }
+
+    /** Timer ticks reload only the loads that asked for it (chat, unread badge), not every screen. */
+    var polled by mutableIntStateOf(0)
+        private set
+    fun poll() { polled++ }
+
+    /** False while the app is in the background (MainActivity onPause/onResume): polls skip their ticks. */
+    var foreground = true
 }
+
+/** Reloads the poll = true loads every [ms] while the app is on screen. */
+@Composable
+fun Poll(ms: Long) = LaunchedEffect(ms) { while (true) { delay(ms); if (Bus.foreground) Bus.poll() } }
 
 val LocalSnack = staticCompositionLocalOf { SnackbarHostState() }
 
@@ -135,12 +158,13 @@ class Load<T>(val data: T?, val error: String?, val loading: Boolean)
 private val loadCache = HashMap<String, Any?>()
 fun clearLoadCache() = loadCache.clear()
 
-/** Runs [fetch] off the main thread on first show and whenever [Bus.version] changes. [key] names the data (per user). */
+/** Runs [fetch] off the main thread on first show and whenever [Bus.version] changes (and on [Poll] ticks when [poll]).
+ *  [key] names the data (per user). */
 @Suppress("UNCHECKED_CAST")
 @Composable
-fun <T> rememberLoad(key: String, fetch: () -> T): Load<T> {
+fun <T> rememberLoad(key: String, poll: Boolean = false, fetch: () -> T): Load<T> {
     val k = "${Auth.user?.id}:$key"
-    val state = produceState(Load(loadCache[k] as T?, null, true), Bus.version, k) {
+    val state = produceState(Load(loadCache[k] as T?, null, true), Bus.version, if (poll) Bus.polled else 0, k) {
         value = Load(value.data ?: loadCache[k] as T?, null, true)
         value = try {
             val data = withContext(Dispatchers.IO) { fetch() }
@@ -217,6 +241,15 @@ private fun glyph(name: String, d: String) = ImageVector.Builder(name, 24.dp, 24
 ).build()
 
 object Glyph {
+    val Info = glyph("info", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01")
+    val Edit = glyph("edit", "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4")
+    val Copy = glyph("copy", "M9 9h11v11H9zM5 15H4V4h11v1")
+    val Trash = glyph("trash", "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3")
+    val Chat = glyph("chat", "M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5")
+    val Send = glyph("send", "M4 12 20 4l-4 16-4-7zM12 13l8-9")
+    val UserAdd = glyph("userAdd", "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21a7 7 0 0 1 14 0M19 8v6M16 11h6")
+    val UserCheck = glyph("userCheck", "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21a7 7 0 0 1 14 0M16 11l2 2 4-4")
+    val Search = glyph("search", "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4")
     val Coin = glyph("coin", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5l1.4 2.9 3.1.4-2.3 2.2.6 3.1L12 14.6l-2.8 1.5.6-3.1-2.3-2.2 3.1-.4z")
     val Clock = glyph("clock", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2")
     val Phone = glyph("phone", "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2")
@@ -381,11 +414,13 @@ fun StatusPill(status: String) = when (status) {
 }
 
 /** What happens next for a tester, in one line. */
-fun statusHint(status: String, streak: String?) = when (status) {
+fun statusHint(status: String, streak: String?, m: Member? = null) = when (status) {
     "verified" -> "+1 credit earned"
     "rejected" -> "Removed by the host"
-    "joined" -> "Opt in and install from Google Play"
-    else -> testDays(status, streak).let { "Day ${it + 1} of $VERIFY_DAYS · ${VERIFY_DAYS - it} to go" }
+    "joined" -> if (m?.optin == true) "Opted in · not installed yet" else if (m?.group == true) "Joined the group · not opted in yet" else "Opt in and install from Google Play"
+    else -> if (daysSince(streak) >= VERIFY_DAYS) "$VERIFY_DAYS days done · claim your credit" else testDays(status, streak).let {
+        "Day ${it + 1} of $VERIFY_DAYS · ${VERIFY_DAYS - it} to go"
+    }
 }
 
 /** Circular 14-day meter with the day number inside (a check when verified). */
@@ -514,6 +549,36 @@ fun ErrorNote(message: String, onRetry: (() -> Unit)? = null) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(message, Modifier.weight(1f).padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
             onRetry?.let { TextButton(onClick = it) { Text("Retry") } }
+        }
+    }
+}
+
+/** The web's info icon: details live in a tooltip (tap or long-press), not in the layout. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InfoTip(text: String, modifier: Modifier = Modifier) {
+    val state = rememberTooltipState(isPersistent = true)
+    val scope = rememberCoroutineScope()
+    TooltipBox(TooltipDefaults.rememberPlainTooltipPositionProvider(), tooltip = { PlainTooltip(Modifier.widthIn(max = 280.dp)) { Text(text) } }, state = state, modifier = modifier) {
+        Icon(
+            Glyph.Info, text, Modifier.size(32.dp).clip(CircleShape).clickable(onClickLabel = "More info") { scope.launch { state.show() } }.padding(7.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A titled card: the building block of every screen. */
+@Composable
+fun Section(title: String?, modifier: Modifier = Modifier, tip: String? = null, trailing: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (title != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                tip?.let { InfoTip(it) }
+                Spacer(Modifier.weight(1f))
+                trailing()
+            }
+            content()
         }
     }
 }

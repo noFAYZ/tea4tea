@@ -1,5 +1,17 @@
 ﻿package xyz.fayzan.tea4tea.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.BorderStroke
+import xyz.fayzan.tea4tea.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -183,135 +195,111 @@ private fun AppCard(a: MyApp) {
     )
 }
 
-// ── Create table ──
+// ── Create table: app, testers, extras; cost and the button pinned at the bottom ──
 private val seatOptions = listOf(12, 15, 20, 25)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreateTableScreen(preselect: String?, credits: Int?) {
     val apps = rememberLoad("apps") { Db.myApps() }
     val runner = rememberRunner()
+    val c = MaterialTheme.colorScheme
     var appId by rememberSaveable { mutableStateOf(preselect) }
     var seats by rememberSaveable { mutableStateOf(12) }
     var notes by rememberSaveable { mutableStateOf("") }
+    var group by rememberSaveable { mutableStateOf("") }
     val list = apps.data
     val chosen = list?.firstOrNull { it.id == appId } ?: list?.firstOrNull()
     val after = (credits ?: 0) - seats
+    // Every imported app comes from Google Play, so the platform follows the app.
+    val platform = Platform.Android
 
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        apps.error?.let { item { ErrorNote(it) { Bus.changed() } } }
-        if (list != null && list.isEmpty()) {
-            item { Empty("Add an app first", "You can only host tables for apps in your Google Play Console.", "Add apps from Google Play") { Nav.go(Route.Import) } }
-            return@LazyColumn
-        }
-        item {
-            Panel("1", "Choose an app") {
-                list.orEmpty().forEach { a ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { appId = a.id }.padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppIcon(a.app.name, a.app.pkg, a.app.icon, 40.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(a.app.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(a.app.pkg, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            apps.error?.let { item { ErrorNote(it) { Bus.changed() } } }
+            if (list != null && list.isEmpty()) {
+                item { Empty("Add an app first", "You can only host tables for apps in your Google Play Console.", "Add apps from Google Play") { Nav.go(Route.Import) } }
+                return@LazyColumn
+            }
+            if (list == null) { item { Skeleton(160.dp) }; return@LazyColumn }
+            item {
+                Section("App") {
+                    list.forEach { a ->
+                        val on = chosen?.id == a.id
+                        Surface(
+                            onClick = { appId = a.id }, shape = RoundedCornerShape(18.dp),
+                            color = if (on) c.secondaryContainer else c.surfaceContainer,
+                            border = if (on) BorderStroke(2.dp, c.primary) else null,
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(a.app.name, a.app.pkg, a.app.icon, 40.dp, ring = if (on) c.secondaryContainer else c.surfaceContainer, platform = platform)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(a.app.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${platform.label} · ${platform.store}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                                }
+                                RadioButton(selected = on, onClick = { appId = a.id })
+                            }
                         }
-                        RadioButton(selected = chosen?.id == a.id, onClick = { appId = a.id })
                     }
                 }
             }
-        }
-        item {
-            Panel("2", "Platform") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Platform.entries.forEach { p -> PlatformTile(p) }
+            item {
+                Section("Testers", tip = "Google Play needs 12 testers opted in for 14 days before a new personal account can go to production. One seat costs one credit.") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        seatOptions.forEach { n ->
+                            val on = seats == n
+                            Surface(
+                                onClick = { seats = n }, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp),
+                                color = if (on) c.primary else c.surfaceContainer, contentColor = if (on) c.onPrimary else c.onSurface,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) { Text("$n", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 22.sp) }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Section("Extras") {
+                    OutlinedTextField(
+                        notes, { if (it.length <= 280) notes = it }, Modifier.fillMaxWidth(), minLines = 2,
+                        label = { Text("Notes for testers (optional)") }, placeholder = { Text("e.g. Sign up, create a habit") },
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    OutlinedTextField(
+                        group, { group = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Google Group (optional)") }, placeholder = { Text("name@googlegroups.com") },
+                        leadingIcon = { Image(painterResource(R.drawable.google_groups), null, Modifier.size(22.dp)) },
+                        trailingIcon = { InfoTip("Testers join this group themselves, so you add one group to Play Console instead of every email. You can add or change it later.") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+                        shape = RoundedCornerShape(16.dp),
+                    )
                 }
             }
         }
-        item {
-            Panel("3", "Seats") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    seatOptions.forEach { n -> FilterChip(selected = seats == n, onClick = { seats = n }, label = { Text("$n seats") }) }
+        Surface(Modifier.align(Alignment.BottomCenter), color = c.surfaceContainer, shadowElevation = 8.dp, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("$seats credits", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                    Text(
+                        if (after < 0) "You need ${-after} more. Test an app to earn them." else "Balance ${credits ?: "…"} → $after",
+                        style = MaterialTheme.typography.bodySmall, color = if (after < 0) c.error else c.onSurfaceVariant,
+                    )
                 }
-                Row(Modifier.padding(top = 8.dp)) {
-                    Icon(Icons.Filled.Info, null, Modifier.padding(end = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("New Google Play developer accounts need at least 12 testers opted in for 14 days before going to production.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Button(
+                    onClick = {
+                        val app = chosen ?: return@Button
+                        var newId = ""
+                        runner.run("Table opened.", after = { Nav.replace(Route.Table(newId)) }) {
+                            newId = Db.createTable(app.id, seats, notes)
+                            // ponytail: a bad group doesn't undo the table; the table screen shows the empty field to try again.
+                            if (group.isNotBlank()) runCatching { Db.setGroup(newId, group.trim()) }
+                        }
+                    },
+                    enabled = chosen != null && after >= 0 && !runner.busy,
+                    modifier = Modifier.height(52.dp),
+                ) { Text(if (runner.busy) "Opening…" else "Open table") }
             }
         }
-        item {
-            Panel("4", "Notes for testers") {
-                OutlinedTextField(notes, { if (it.length <= 280) notes = it }, Modifier.fillMaxWidth(), minLines = 3,
-                    label = { Text("What should testers focus on? (optional)") }, shape = RoundedCornerShape(16.dp),
-                    supportingText = { Text("${notes.length}/280") })
-            }
-        }
-        item {
-            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionTitle("Summary")
-                    SummaryRow("Seats", "$seats")
-                    SummaryRow("Cost", "$seats credits")
-                    SummaryRow("Your balance", "${credits ?: "…"}")
-                    HorizontalDivider()
-                    SummaryRow("After hosting", "$after", negative = after < 0)
-                    if (after < 0) Notice("You need ${-after} more credits. Test an app to earn them.", true)
-                    Button(
-                        onClick = {
-                            val app = chosen ?: return@Button
-                            var newId = ""
-                            runner.run("Table opened.", after = { Nav.replace(Route.Table(newId)) }) { newId = Db.createTable(app.id, seats, notes) }
-                        },
-                        enabled = chosen != null && after >= 0 && !runner.busy,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) { Text(if (runner.busy) "Opening…" else "Open table · $seats credits") }
-                }
-            }
-        }
-    }
-}
-
-/** Platform choice: only the live one (Android) is selectable; the rest say "Soon". */
-@Composable
-private fun PlatformTile(p: Platform) {
-    val c = MaterialTheme.colorScheme
-    Surface(
-        Modifier.width(96.dp).alpha(if (p.live) 1f else 0.5f),
-        shape = RoundedCornerShape(20.dp),
-        color = if (p.live) c.surfaceContainerHigh else c.surfaceContainer,
-        border = if (p.live) androidx.compose.foundation.BorderStroke(2.dp, c.primary) else null,
-    ) {
-        Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PlatformLogo(p, 28.dp)
-            Text(p.label, style = MaterialTheme.typography.labelLarge, color = if (p.live) c.primary else c.onSurface)
-            Text(if (p.live) p.store else "Soon", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun Panel(step: String, title: String, content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(99.dp), color = MaterialTheme.colorScheme.primary) {
-                    Text(step, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium)
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SummaryRow(label: String, value: String, negative: Boolean = false) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleSmall, color = if (negative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }
 }
 

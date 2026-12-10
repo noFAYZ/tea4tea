@@ -1,5 +1,6 @@
 'use client'
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import { Icon } from '@/app/icons'
 
 const PACKS = [
@@ -55,7 +56,7 @@ export default function CreditsMenu({ credits }: { credits: number }) {
         ) : (
           <md-filled-button disabled>Buy for ${p.price} · soon</md-filled-button>
         )}
-        <a href="/home" className="earn">or earn free by testing →</a>
+        <Link href="/home" className="earn">or earn free by testing →</Link>
       </div>
     </>
   )

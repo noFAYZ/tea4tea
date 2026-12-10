@@ -1,5 +1,13 @@
 package xyz.fayzan.tea4tea.ui
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.clickable
+import xyz.fayzan.tea4tea.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -39,6 +47,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Button
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -48,7 +57,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +78,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import xyz.fayzan.tea4tea.Api
@@ -78,6 +87,7 @@ import xyz.fayzan.tea4tea.Db
 import xyz.fayzan.tea4tea.Member
 import xyz.fayzan.tea4tea.Table
 import xyz.fayzan.tea4tea.TableDetail
+import xyz.fayzan.tea4tea.daysSince
 import xyz.fayzan.tea4tea.VERIFY_DAYS
 import xyz.fayzan.tea4tea.listingUrl
 import xyz.fayzan.tea4tea.groupUrl
@@ -85,14 +95,17 @@ import xyz.fayzan.tea4tea.shortDate
 import xyz.fayzan.tea4tea.testDays
 import xyz.fayzan.tea4tea.testingUrl
 
-/** Where a tester is: 0 join · 1 verify on this phone · 2 opt in & install · 3 keep 14 days · 5 done · -1 removed. */
-private fun testerStep(t: Table, verifying: Boolean) = when (t.myStatus) {
+/** Same 4 steps as the web: 0 join · 1 get access · 2 keep 14 days · 3 claim · 4 done · -1 removed. */
+private fun testerStep(t: Table) = when (t.myStatus) {
     null -> 0
     "rejected" -> -1
-    "verified" -> 5
-    "installed" -> 3
-    else -> if (verifying) 2 else 1
+    "verified" -> 4
+    "installed" -> if (daysSince(t.myStreak) >= VERIFY_DAYS) 3 else 2
+    else -> 1
 }
+
+/** A sub-step of getting access, ticked by the tester (supabase/010_steps.sql). */
+private class Sub(val step: String, val label: String, val hint: String, val href: String, val done: Boolean)
 
 /** The one thing to do next, pinned to the bottom of the screen. */
 private class NextAction(val kicker: String, val title: String, val button: String, val done: String, val run: (Context) -> Unit)
@@ -102,15 +115,13 @@ fun TableScreen(id: String) {
     val load = rememberLoad("table:$id") { Db.table(id) }
     val runner = rememberRunner()
     val context = LocalContext.current
-    val verifying = remember(Bus.version) { Api.verifying }
     val d = load.data
     val t = d?.table
-    val step = t?.let { testerStep(it, verifying) } ?: -1
+    val step = t?.let { testerStep(it) } ?: -1
     val next = when {
         t == null || t.mine -> null
-        step == 0 && t.filled < t.seats -> NextAction("Earn 1 credit", "Keep it installed $VERIFY_DAYS days", "Join table", "You joined. Next: verify on this phone.") { Db.join(id) }
-        step == 1 -> NextAction("Step 2 of 5", "Verify on this phone", "Turn on", "This phone now verifies your tests.") { Api.enable(it) }
-        step == 2 -> NextAction("Step 3 of 5", "Opt in & install", "Check now", "Checked.") { Api.checkIn(it) }
+        step == 0 && t.filled < t.seats -> NextAction("Earn 1 credit", "Keep it installed $VERIFY_DAYS days", "Join table", "You joined. Next: get access.") { Db.join(id) }
+        step == 3 -> NextAction("Step 4 of 4", "$VERIFY_DAYS days done", "Claim 1 credit", "+1 credit added.") { Db.claimCredit(id) }
         else -> null
     }
 
@@ -128,9 +139,9 @@ fun TableScreen(id: String) {
                         val tb = d.table
                         item { Hero(tb) }
                         item { StatStrip(d) }
-                        if (tb.mine) item { Testers(d) }
+                        if (tb.mine) { item { Access(tb) }; item { Testers(d) } }
                         else {
-                            tb.myStatus?.let { s -> item { YourTest(s, tb.myStreak) } }
+                            tb.myStatus?.let { s -> item { YourTest(s, tb.myStreak, tb.myLastSeen) } }
                             item { Journey(tb, step) }
                         }
                         if (!tb.notes.isNullOrBlank() || !tb.app.description.isNullOrBlank()) item { About(tb) }
@@ -177,7 +188,11 @@ private fun Hero(t: Table) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (t.mine) Pill("Hosting", Tone.Primary)
-                if (!t.mine && t.myStatus != null && t.myStatus != "rejected") LinkChip("Opt-in page") { context.open(testingUrl(t.app.pkg)) }
+                if (!t.mine && t.myStatus != null) AssistChip(
+                    onClick = { Nav.go(Route.Chat(t.ownerId)) }, label = { Text("Message host") },
+                    leadingIcon = { Icon(Glyph.Chat, null, Modifier.size(16.dp)) }, shape = CircleShape, border = null,
+                    colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .7f)),
+                )
                 LinkChip("Google Play") { context.open(listingUrl(t.app.pkg)) }
             }
         }
@@ -234,13 +249,15 @@ private fun Stat(value: String, label: String, icon: ImageVector?, modifier: Mod
 
 // ── Your test: big ring + 14-day streak bar ──
 @Composable
-private fun YourTest(s: String, streak: String?) {
+private fun YourTest(s: String, streak: String?, lastSeen: String?) {
     val c = MaterialTheme.colorScheme
     val days = testDays(s, streak)
-    val (bg, headline) = when (s) {
-        "verified" -> c.primaryContainer to "Verified · +1 credit"
-        "rejected" -> c.errorContainer to "Removed from this table"
-        "installed" -> c.surfaceContainerLow to "Day ${days + 1} of $VERIFY_DAYS"
+    val claimable = s == "installed" && daysSince(streak) >= VERIFY_DAYS
+    val (bg, headline) = when {
+        s == "verified" -> c.primaryContainer to "Verified · +1 credit"
+        s == "rejected" -> c.errorContainer to "Removed from this table"
+        claimable -> c.primaryContainer to "All $VERIFY_DAYS days done"
+        s == "installed" -> c.surfaceContainerLow to "Day ${days + 1} of $VERIFY_DAYS"
         else -> c.surfaceContainerLow to "Not installed yet"
     }
     Surface(shape = RoundedCornerShape(28.dp), color = bg) {
@@ -252,17 +269,18 @@ private fun YourTest(s: String, streak: String?) {
                     Text("YOUR TEST", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = c.onSurfaceVariant)
                     Text(headline, style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        when (s) {
-                            "verified" -> "All $VERIFY_DAYS days done. The credit is in your balance."
-                            "rejected" -> "The host removed you, so no credit was added."
-                            "installed" -> "${VERIFY_DAYS - days} to go. More than 2 days without a check restarts the count."
-                            else -> "Opt in and install from Google Play; this phone confirms it."
+                        when {
+                            s == "verified" -> "The credit is in your balance."
+                            s == "rejected" -> "No credit for this one."
+                            claimable -> "Claim your credit below."
+                            s == "installed" -> "${VERIFY_DAYS - days} days to go" + if (lastSeen != null) " · phone-checked" else ""
+                            else -> "Tick each step below as you go."
                         },
                         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                     )
                 }
             }
-            if (s == "installed" || s == "verified") StreakBar(days, s == "verified")
+            if (s == "installed" || s == "verified") StreakBar(days, s == "verified" || claimable)
         }
     }
 }
@@ -293,47 +311,71 @@ private fun StreakBar(days: Int, verified: Boolean) {
 @Composable
 private fun Journey(t: Table, step: Int) {
     val context = LocalContext.current
+    val runner = rememberRunner()
+    val verifying = remember(Bus.version) { Api.verifying }
     val playEmail = rememberLoad("profile") { Db.profile() }.data?.playEmail ?: Auth.user?.email.orEmpty()
     val full = t.filled >= t.seats && t.myStatus == null
     val steps = listOf(
-        "Join the table" to if (full) "This table is full. Check back later or find another one." else "Grab a seat. Seats are first come, first served.",
-        "Verify on this phone" to "This phone confirms your install by itself. It only looks at apps from your tables.",
-        if (t.group != null) "Join the group, opt in & install" to "Join the host’s Google Group with the Google account you use on Google Play: that gives you access right away. Then opt in and install."
-        else "Opt in & install" to "The host adds $playEmail to their tester list. Opt in with that Google account, then install from Google Play.",
-        "Keep it installed $VERIFY_DAYS days" to "Open it now and then. More than 2 days without a check restarts the count.",
-        "Get your credit" to "After $VERIFY_DAYS days in a row you’re verified and 1 credit lands in your balance.",
+        "Join the table" to "Seats are first come, first served.",
+        "Get access" to "Do these in order and tick each one when it’s done.",
+        "Keep it installed $VERIFY_DAYS days" to "Open it now and then. Uninstalling restarts the count.",
+        "Get your credit" to "After $VERIFY_DAYS days, claim it: 1 credit lands in your balance.",
     )
+    val subs = buildList {
+        t.group?.let { add(Sub("group", "Join group", "Join with the Google account you use on Google Play.", groupUrl(it), t.myGroup)) }
+        add(Sub("optin", "Test opt-in", if (t.group != null) "Tap “Become a tester” on the opt-in page." else "The host adds $playEmail to the test. Then tap “Become a tester”.", testingUrl(t.app.pkg), t.myOptin))
+        add(Sub("install", "Install", "Install from Google Play. Starts your $VERIFY_DAYS days.", listingUrl(t.app.pkg), false))
+    }
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
             SectionTitle("Your path to a credit", Modifier.padding(bottom = 16.dp))
-            steps.forEachIndexed { i, (title, body) ->
-                TimelineStep(i, step, title, body, last = i == steps.lastIndex) {
-                    if (i == 2) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        t.group?.let { g ->
-                            Button(onClick = { context.open(groupUrl(g)) }) {
-                                Text("Join the group"); Spacer(Modifier.width(6.dp)); Icon(Glyph.External, null, Modifier.size(16.dp))
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { context.open(testingUrl(t.app.pkg)) }) {
-                                Text("Opt in"); Spacer(Modifier.width(6.dp)); Icon(Glyph.External, null, Modifier.size(16.dp))
-                            }
-                            OutlinedButton(onClick = { context.open(listingUrl(t.app.pkg)) }) {
-                                Text("Install"); Spacer(Modifier.width(6.dp)); Icon(Glyph.External, null, Modifier.size(16.dp))
+            steps.forEachIndexed { i, (title, tip) ->
+                TimelineStep(i, step, title, tip, last = i == steps.lastIndex, extra = when {
+                    i == 0 && full -> { { Text("This table is full. Check back later.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+                    i != 1 -> null
+                    else -> { {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        subs.forEach { x ->
+                            SubStep(x, runner.busy, onOpen = { context.open(x.href) }) {
+                                runner.run(if (x.step == "install") "Day 1 starts now." else null) {
+                                    Db.setStep(t.id, x.step, !x.done)
+                                    // With phone checks on, confirm the install right away (the check undoes it if Play hasn't installed it here).
+                                    if (x.step == "install" && verifying && Api.checkIn(context).any { it.app == t.app.name && it.status == "joined" })
+                                        throw IllegalStateException("Google Play hasn’t installed ${t.app.name} on this phone yet.")
+                                }
                             }
                         }
                         if (t.group == null) TextButton(onClick = { Nav.go(Route.Settings) }) { Text("Different Google account? Change email") }
+                        if (!verifying) TextButton(onClick = { runner.run("This phone now confirms your installs.") { Api.enable(context) } }) {
+                            Icon(Glyph.Phone, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Let this phone confirm installs")
+                        }
                     }
-                }
+                    } }
+                })
             }
         }
     }
 }
 
 @Composable
-private fun TimelineStep(i: Int, current: Int, title: String, body: String, last: Boolean, extra: @Composable () -> Unit) {
+private fun SubStep(x: Sub, busy: Boolean, onOpen: () -> Unit, onTick: () -> Unit) {
+    val logo = if (x.step == "group") R.drawable.google_groups else R.drawable.platform_play
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(x.done, onCheckedChange = { onTick() }, enabled = !busy)
+        val label: @Composable () -> Unit = {
+            Image(painterResource(logo), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Text(x.label, textDecoration = if (x.done) TextDecoration.LineThrough else null)
+        }
+        if (x.done) OutlinedButton(onClick = onOpen) { label() } else FilledTonalButton(onClick = onOpen) { label() }
+        Spacer(Modifier.weight(1f))
+        InfoTip(x.hint)
+    }
+}
+
+@Composable
+private fun TimelineStep(i: Int, current: Int, title: String, tip: String, last: Boolean, extra: (@Composable () -> Unit)?) {
     val c = MaterialTheme.colorScheme
-    val done = current in 0..5 && i < current
+    val done = current in 0..4 && i < current
     val active = i == current
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Column(Modifier.width(32.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -360,81 +402,84 @@ private fun TimelineStep(i: Int, current: Int, title: String, body: String, last
             if (!last) Box(Modifier.width(2.dp).weight(1f).background(if (done) c.primary else c.outlineVariant, RoundedCornerShape(1.dp)))
         }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f).padding(top = 5.dp, bottom = if (last) 0.dp else 18.dp).animateContentSize()) {
-            Text(
-                title, style = MaterialTheme.typography.titleSmall,
-                color = if (active || done) c.onSurface else c.onSurfaceVariant,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            )
-            if (active) Surface(Modifier.padding(top = 8.dp), shape = RoundedCornerShape(16.dp), color = c.secondaryContainer.copy(alpha = .45f)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(body, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                    extra()
-                }
+        Column(Modifier.weight(1f).padding(top = 3.dp, bottom = if (last) 0.dp else 18.dp).animateContentSize()) {
+            Row(Modifier.height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title, style = MaterialTheme.typography.titleSmall,
+                    color = if (active || done) c.onSurface else c.onSurfaceVariant,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                )
+                if (active) InfoTip(tip)
+            }
+            if (active && extra != null) Surface(Modifier.padding(top = 8.dp), shape = RoundedCornerShape(16.dp), color = c.secondaryContainer.copy(alpha = .45f)) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) { extra() }
             }
         }
     }
 }
 
-// ── Owner: testers with rings; remove lives in an overflow menu ──
+// ── Host: how testers get access (Google Group), then who's testing ──
+@Composable
+private fun Access(t: Table) {
+    val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val runner = rememberRunner()
+    // Saved group: a link with an edit button. No group yet, or editing: the field.
+    var editing by rememberSaveable(t.group) { mutableStateOf(t.group == null) }
+    var value by rememberSaveable(t.group) { mutableStateOf(t.group.orEmpty()) }
+    Section("Tester access", tip = "Add one Google Group to your closed test’s testers in Play Console; testers join it themselves. No group? Copy testers’ emails into Play Console instead.") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.google_groups), null, Modifier.size(32.dp))
+            Spacer(Modifier.width(12.dp))
+            if (!editing && t.group != null) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { context.open(groupUrl(t.group)) }) {
+                    Text("Google Group", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                    Text(t.group, style = MaterialTheme.typography.titleSmall, color = c.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { editing = true }) { Icon(Glyph.Edit, "Edit Google Group") }
+            } else OutlinedTextField(
+                value, { value = it }, Modifier.weight(1f), singleLine = true, enabled = !runner.busy,
+                label = { Text("Google Group email or link") }, shape = RoundedCornerShape(16.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+            )
+        }
+        if (editing) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            if (t.group != null) TextButton(onClick = { value = t.group; editing = false }) { Text("Cancel") }
+            Button(
+                onClick = { runner.run(if (value.isBlank()) "Group removed." else "Group saved.") { Db.setGroup(t.id, value.trim()) } },
+                enabled = !runner.busy && value.trim() != t.group.orEmpty(),
+            ) { Text(if (value.isBlank() && t.group != null) "Remove" else "Save") }
+        }
+    }
+}
+
 @Composable
 private fun Testers(d: TableDetail) {
     val context = LocalContext.current
     val runner = rememberRunner()
     var removing by remember { mutableStateOf<Member?>(null) }
-    var editingGroup by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     val n = d.emails.size
-    val group = d.table.group
-    Surface(shape = RoundedCornerShape(28.dp), color = c.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("Testers")
-                Spacer(Modifier.width(8.dp))
-                Pill("${d.members.size}")
-                Spacer(Modifier.weight(1f))
-                FilledTonalButton(onClick = {
-                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Tester emails", d.emails.joinToString(", ")))
-                    runner.run("Copied $n email${if (n == 1) "" else "s"}.") {}
-                }, enabled = n > 0) { Text("Copy emails") }
+    Section(
+        "Testers · ${d.members.size}",
+        tip = "Phone-verified: the tea4tea app on their phone confirmed the install. Self-reported: they ticked it themselves. $VERIFY_DAYS days in a row verifies a tester.",
+        trailing = {
+            if (n > 0) FilledTonalButton(onClick = {
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Tester emails", d.emails.joinToString(", ")))
+                runner.run("Copied $n email${if (n == 1) "" else "s"}.") {}
+            }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                Icon(Glyph.Copy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Copy $n email${if (n == 1) "" else "s"}")
             }
-            // Google Group: one entry in Play Console instead of every email; testers let themselves in.
-            Surface(onClick = { editingGroup = true }, shape = RoundedCornerShape(16.dp), color = c.surfaceContainer) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Glyph.Users, null, Modifier.size(20.dp), tint = c.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(group ?: "Add a Google Group", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            if (group != null) "Add it to your closed test’s testers in Play Console. Testers join it themselves."
-                            else "Testers join it themselves: add one group in Play Console instead of every email.",
-                            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
-                }
-            }
-            Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainer) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-                    Icon(Glyph.Users, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
-                    Spacer(Modifier.width(10.dp))
-                    Text((if (group != null) "Testers who don’t join the group: add their emails" else "Add the emails") + " to your closed test’s tester list in Play Console. Each tester’s phone confirms the install daily; $VERIFY_DAYS days in a row verifies them.",
-                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                }
-            }
-            if (d.members.isEmpty()) Text("No testers yet. Your table is listed under Open tables.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-            d.members.forEach { m -> MemberRow(m) { removing = m } }
-        }
+        },
+    ) {
+        if (d.members.isEmpty()) Text("No testers yet. Your table is listed under Open tables.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        d.members.forEach { m -> MemberRow(m) { removing = m } }
     }
-    if (editingGroup) EditDialog(
-        "Google Group", group.orEmpty(), "Group email or link", KeyboardType.Email,
-        "Let anyone join it. Leave empty to remove.", onDismiss = { editingGroup = false },
-    ) { v -> editingGroup = false; runner.run(if (v.isBlank()) "Group removed." else "Group saved.") { Db.setGroup(d.table.id, v) } }
     removing?.let { m ->
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("Remove ${m.name}?") },
-            text = { Text("Their seat opens up for someone else. Use this for testers who never opted in or stopped testing. Seats aren’t refunded.") },
+            text = { Text("Their seat opens up for someone else. Seats aren’t refunded.") },
             confirmButton = { TextButton(onClick = { removing = null; runner.run("Tester removed.") { Db.reject(d.table.id, m.userId) } }) { Text("Remove tester", color = c.error) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
         )
@@ -443,22 +488,25 @@ private fun Testers(d: TableDetail) {
 
 @Composable
 private fun MemberRow(m: Member, onRemove: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+    val c = MaterialTheme.colorScheme
     val removable = m.status == "joined" || m.status == "installed"
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Avatar(m.name, m.avatar, 42.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(m.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(statusHint(m.status, m.streak), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        // Avatar inside the 14-day ring.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            ProgressRing(m.status, m.streak, 48.dp)
+            Box(Modifier.size(36.dp).clip(CircleShape)) { Avatar(m.name, m.avatar, 36.dp) }
         }
-        ProgressRing(m.status, m.streak, 38.dp)
-        if (removable) Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Remove tester") }, onClick = { menu = false; onRemove() }, leadingIcon = { Icon(Glyph.Close, null) })
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(m.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Who confirmed the install: this tester's phone, or only the tester's own tick.
+            if (m.status == "installed" || m.status == "verified") {
+                if (m.lastSeen != null) Pill("Phone-verified", Tone.Primary, Glyph.Phone) else Pill("Self-reported", Tone.Reward, Glyph.Clock)
             }
-        } else Spacer(Modifier.width(12.dp))
+            Text(statusHint(m.status, m.streak, m), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = { Nav.go(Route.Chat(m.userId)) }) { Icon(Glyph.Chat, "Message ${m.name}") }
+        if (removable) IconButton(onClick = onRemove) { Icon(Glyph.Trash, "Remove ${m.name}", tint = c.error) }
     }
 }
 

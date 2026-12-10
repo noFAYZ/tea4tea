@@ -14,12 +14,23 @@ data class Table(
     val id: String, val seats: Int, val filled: Int, val notes: String?, val createdAt: String, val ownerId: String,
     val app: AppInfo, val ownerName: String, val mine: Boolean, val myStatus: String?, val myStreak: String?,
     val group: String? = null, // Google Group testers join for access (supabase/008_groups.sql)
+    // My sub-steps (supabase/010_steps.sql); lastSeen = last phone check that saw it installed, null = self-reported.
+    val myGroup: Boolean = false, val myOptin: Boolean = false, val myLastSeen: String? = null,
 )
-data class Member(val userId: String, val status: String, val streak: String?, val name: String, val avatar: String)
+data class Member(
+    val userId: String, val status: String, val streak: String?, val name: String, val avatar: String,
+    val group: Boolean = false, val optin: Boolean = false, val lastSeen: String? = null,
+)
 data class TableDetail(val table: Table, val members: List<Member>, val emails: List<String>)
 data class MyApp(val id: String, val app: AppInfo, val shortDescription: String?, val tables: Int)
 data class Profile(val name: String, val credits: Int, val onboarded: Boolean, val playEmail: String?)
 data class MyTables(val joined: List<Table>, val hosting: List<Table>)
+// Chat (supabase/011_messages.sql): you can reach people you share a table with, who wrote to you, or your contacts.
+data class Person(val id: String, val name: String, val avatar: String?)
+data class Msg(val id: Long, val from: String, val to: String, val body: String, val at: String, val read: Boolean)
+data class Convo(val person: Person, val last: Msg, val unread: Int)
+data class Inbox(val convos: List<Convo>, val contacts: List<Person>)
+data class ChatThread(val person: Person, val messages: List<Msg>, val isContact: Boolean, val canWrite: Boolean)
 
 const val VERIFY_DAYS = 14
 fun testingUrl(pkg: String) = "https://play.google.com/apps/testing/${URLEncoder.encode(pkg, "UTF-8")}"
@@ -81,15 +92,20 @@ object Db {
         val me = uid()
         val t = rows("tables?id=eq.$id&select=$TABLE_COLS").firstOrNull() ?: return null
         val mine = t.getString("owner_id") == me
-        val my = rows("table_members?table_id=eq.$id&user_id=eq.$me&select=status,streak_start").firstOrNull()
+        val my = rows("table_members?table_id=eq.$id&user_id=eq.$me&select=status,streak_start,last_seen,group_at,optin_at").firstOrNull()
         val members = if (!mine) emptyList() else
-            rows("table_members?table_id=eq.$id&select=user_id,status,streak_start,profile:profiles(display_name,avatar_url)&order=joined_at").map {
+            rows("table_members?table_id=eq.$id&select=user_id,status,streak_start,last_seen,group_at,optin_at,profile:profiles(display_name,avatar_url)&order=joined_at").map {
                 val p = it.optJSONObject("profile") ?: JSONObject()
-                Member(it.getString("user_id"), it.getString("status"), it.str("streak_start"), p.str("display_name").orEmpty(), p.str("avatar_url").orEmpty())
+                Member(
+                    it.getString("user_id"), it.getString("status"), it.str("streak_start"), p.str("display_name").orEmpty(), p.str("avatar_url").orEmpty(),
+                    it.str("group_at") != null, it.str("optin_at") != null, it.str("last_seen"),
+                )
             }
         val emails = if (!mine) emptyList() else
             (rpc("tester_emails", JSONObject().put("p_table", id)) as? JSONArray)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
-        return TableDetail(table(t, me, my?.str("status"), my?.str("streak_start")), members, emails)
+        val table = table(t, me, my?.str("status"), my?.str("streak_start"))
+            .copy(myGroup = my?.str("group_at") != null, myOptin = my?.str("optin_at") != null, myLastSeen = my?.str("last_seen"))
+        return TableDetail(table, members, emails)
     }
 
     fun myTables(): MyTables {
@@ -119,11 +135,64 @@ object Db {
 
     /** Host names a Google Group (email or groups.google.com link; the database normalizes it); blank clears it. */
     fun setGroup(tableId: String, group: String) { rpc("set_table_group", JSONObject().put("p_table", tableId).put("p_group", group)) }
+    /** Tester ticks a sub-step of getting access: group | optin | install (supabase/010_steps.sql). */
+    fun setStep(tableId: String, step: String, done: Boolean) { rpc("set_step", JSONObject().put("p_table", tableId).put("p_step", step).put("p_done", done)) }
+    /** 14 days after a self-reported install: verified, +1 credit. */
+    fun claimCredit(tableId: String) { rpc("claim_credit", JSONObject().put("p_table", tableId)) }
     fun reject(tableId: String, userId: String) { rpc("reject_member", JSONObject().put("p_table", tableId).put("p_user", userId)) }
 
     fun setName(name: String) {
         call("profiles?id=eq.${uid()}", "PATCH", JSONObject().put("display_name", name))
         Auth.updateUser(JSONObject().put("data", JSONObject().put("display_name", name)))
+    }
+
+    // ── Chat ──
+    private fun msg(o: JSONObject) = Msg(o.getLong("id"), o.getString("sender_id"), o.getString("recipient_id"), o.getString("body"), o.getString("created_at"), !o.isNull("read_at"))
+    private fun people(ids: Collection<String>): Map<String, Person> = if (ids.isEmpty()) emptyMap() else
+        rows("profiles?id=in.(${ids.joinToString(",")})&select=id,display_name,avatar_url")
+            .associate { it.getString("id") to Person(it.getString("id"), it.str("display_name") ?: "Someone", it.str("avatar_url")) }
+
+    /** Unread messages to me (capped at 100; the badge shows 99+). */
+    fun unread(): Int = rows("messages?recipient_id=eq.${uid()}&read_at=is.null&select=id&limit=100").size
+
+    // ponytail: groups my latest 500 messages here; a SQL view when inboxes get that big.
+    fun inbox(): Inbox {
+        val me = uid()
+        val convos = LinkedHashMap<String, Pair<Msg, Int>>()
+        rows("messages?select=*&order=created_at.desc&limit=500").map(::msg).forEach { m ->
+            val other = if (m.from == me) m.to else m.from
+            val (last, n) = convos[other] ?: (m to 0)
+            convos[other] = last to n + if (m.to == me && !m.read) 1 else 0
+        }
+        val contactIds = rows("contacts?select=contact_id&order=created_at").map { it.getString("contact_id") }
+        val byId = people(convos.keys + contactIds)
+        fun person(id: String) = byId[id] ?: Person(id, "Someone", null)
+        return Inbox(convos.map { (id, v) -> Convo(person(id), v.first, v.second) }, contactIds.map(::person))
+    }
+
+    /** One conversation, oldest first; marks what they sent me as read. */
+    fun thread(other: String): ChatThread {
+        val me = uid()
+        val messages = rows("messages?select=*&or=(and(sender_id.eq.$me,recipient_id.eq.$other),and(sender_id.eq.$other,recipient_id.eq.$me))&order=created_at.desc&limit=200")
+            .map(::msg).reversed()
+        if (messages.any { it.to == me && !it.read })
+            call("messages?sender_id=eq.$other&recipient_id=eq.$me&read_at=is.null", "PATCH", JSONObject().put("read_at", OffsetDateTime.now().toString()))
+        val isContact = rows("contacts?contact_id=eq.$other&select=contact_id").isNotEmpty()
+        val related = rpc("related", JSONObject().put("p_other", other)) == true
+        return ChatThread(people(listOf(other))[other] ?: Person(other, "Someone", null), messages, isContact, isContact || related)
+    }
+
+    fun send(to: String, body: String) {
+        try {
+            call("messages", "POST", JSONObject().put("recipient_id", to).put("body", body.trim().take(2000)))
+        } catch (e: HttpError) {
+            throw if (e.code == "42501") HttpError(403, "You can only message people you share a table with.") else e
+        }
+    }
+
+    fun setContact(id: String, add: Boolean) {
+        if (add) call("contacts", "POST", JSONObject().put("user_id", uid()).put("contact_id", id))
+        else call("contacts?user_id=eq.${uid()}&contact_id=eq.$id", "DELETE")
     }
 
     fun setPlayEmail(email: String?) { call("profiles?id=eq.${uid()}", "PATCH", JSONObject().put("play_email", email ?: JSONObject.NULL)) }

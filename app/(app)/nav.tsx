@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Icon } from '@/app/icons'
+import { ChatFab } from './chat'
 
 const links = [
   ['/home', 'Home', 'home'],
@@ -23,15 +24,7 @@ export default function NavTabs() {
   )
 }
 
-/** New table, from anywhere in the app (not on the new-table page itself). Rendered outside the header:
- *  the header's backdrop-filter would make it the containing block for this position: fixed button. */
+/** The floating Messages button, bottom right. (New table lives on Home and My apps.) */
 export function Fab() {
-  const path = usePathname()
-  if (path === '/tables/new') return null
-  return (
-    <Link href="/tables/new" className="fab" aria-label="Create a new table">
-      <Icon name="plus" size={24} />
-      <span>New table</span>
-    </Link>
-  )
+  return <div className="fabs"><ChatFab /></div>
 }

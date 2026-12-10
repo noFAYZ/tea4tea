@@ -1,5 +1,9 @@
 package xyz.fayzan.tea4tea
 
+import xyz.fayzan.tea4tea.ui.ChatScreen
+import xyz.fayzan.tea4tea.ui.MessagesScreen
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -82,6 +86,7 @@ import xyz.fayzan.tea4tea.ui.SettingsScreen
 import xyz.fayzan.tea4tea.ui.TableScreen
 import xyz.fayzan.tea4tea.ui.Tea4teaTheme
 import xyz.fayzan.tea4tea.ui.WelcomeScreen
+import xyz.fayzan.tea4tea.ui.Poll
 import xyz.fayzan.tea4tea.ui.rememberLoad
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -142,6 +147,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Check on every open, e.g. coming back from Google Play after installing: the install ticks itself. */
+    override fun onPause() {
+        super.onPause()
+        Bus.foreground = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Bus.foreground = true
+        if (Api.verifying) Thread { runCatching { Api.checkIn(applicationContext) }.onSuccess { runOnUiThread { Bus.changed() } } }.start()
+    }
+
     @Composable
     private fun Signed(userId: String, snack: SnackbarHostState) {
         val context = LocalContext.current
@@ -177,6 +194,9 @@ class MainActivity : ComponentActivity() {
         val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         LaunchedEffect(route) { bar.state.heightOffset = 0f; bar.state.contentOffset = 0f }
         var topUp by remember { mutableStateOf(false) }
+        // Unread chat messages for the top bar; a slow poll keeps it fresh (chat screens poll faster).
+        val unread = rememberLoad("unread", poll = true) { Db.unread() }.data ?: 0
+        Poll(30_000)
         if (topUp) TopUpSheet(credits) { topUp = false }
         Scaffold(
             modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
@@ -197,6 +217,11 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     actions = {
+                        if (route != Route.Messages && route !is Route.Chat) IconButton(onClick = { Nav.go(Route.Messages) }) {
+                            BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else "$unread") } }) {
+                                Icon(Glyph.Chat, if (unread > 0) "Messages, $unread unread" else "Messages")
+                            }
+                        }
                         if (route != Route.Settings) IconButton(onClick = { Nav.tab(Route.Settings) }) {
                             Auth.user?.let { Avatar(it.name, it.picture, 32.dp) }
                         }
@@ -230,6 +255,8 @@ class MainActivity : ComponentActivity() {
                         is Route.NewTable -> CreateTableScreen(r.appId, credits)
                         Route.Import -> ImportScreen()
                         Route.Settings -> SettingsScreen()
+                        Route.Messages -> MessagesScreen()
+                        is Route.Chat -> ChatScreen(r.userId)
                     }
                 }
             }
@@ -258,5 +285,7 @@ class MainActivity : ComponentActivity() {
         is Route.NewTable -> "New table"
         Route.Import -> "Add apps"
         Route.Settings -> "Settings"
+        Route.Messages -> "Messages"
+        is Route.Chat -> "Messages"
     }
 }

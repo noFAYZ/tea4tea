@@ -74,10 +74,22 @@ export function StatusChip({ s }: { s: TesterStatus }) {
 }
 
 /** One line under a tester's status: what happens next. */
-export function statusHint(s: TesterStatus, streak?: string | null) {
+/** Info icon; the text shows on hover, focus or tap (CSS only). Keeps long explanations out of the layout. */
+export function Tip({ text }: { text: string }) {
+  return (
+    <span className="tip">
+      <button type="button" className="tip-btn" aria-label={text}><Icon name="info" size={15} /></button>
+      <span className="tip-text" aria-hidden="true">{text}</span>
+    </span>
+  )
+}
+
+/** m (host view): the tester's own sub-steps. */
+export function statusHint(s: TesterStatus, streak?: string | null, m?: { group_at: string | null; optin_at: string | null; last_seen: string | null }) {
   if (s === 'verified') return '+1 credit earned'
   if (s === 'rejected') return 'Removed by the host'
-  if (s === 'joined') return 'Opt in and install from Google Play'
+  if (s === 'joined') return m?.optin_at ? 'Opted in · not installed yet' : m?.group_at ? 'Joined the group · not opted in yet' : 'Opt in and install from Google Play'
+  if (daysSince(streak) >= VERIFY_DAYS) return `${VERIFY_DAYS} days done · claim your credit`
   const left = VERIFY_DAYS - testDays(s, streak)
   return `Day ${VERIFY_DAYS - left + 1} of ${VERIFY_DAYS} · ${left} to go`
 }

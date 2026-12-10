@@ -2,8 +2,10 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getUser } from '../utils/supabase/server'
+import { createAdminClient } from '../utils/supabase/admin'
 import Brand from './brand'
-import { PLATFORMS, PlatformLogo } from '@/app/(app)/ui'
+import { AppIcon, Category, PLATFORMS, PlatformLogo, Reward, SeatBar, shortDate } from '@/app/(app)/ui'
+import type { AppInfo } from '@/app/(app)/queries'
 import logo from './logo.png'
 
 const features = [
@@ -12,8 +14,20 @@ const features = [
   ['Ship', 'Get the real, opted-in testers Google Play asks new developer accounts for, without begging in group chats.'],
 ]
 
+type OpenTable = { id: string; seats: number; filled: number; created_at: string; app: AppInfo; owner: { demo: boolean } }
+
+/** Open tables for signed-out visitors. RLS only lets signed-in users read tables, so this reads with the service key
+ *  and passes on only what the card shows: no host names, no demo (Play review) tables. */
+async function openTables() {
+  const { data } = await createAdminClient().from('tables')
+    .select('id, seats, filled, created_at, app:apps(name, package_name, icon_url, category), owner:profiles!tables_owner_id_fkey(demo)')
+    .order('created_at', { ascending: false }).limit(40)
+  return ((data ?? []) as unknown as OpenTable[]).filter(t => !t.owner?.demo && t.filled < t.seats).slice(0, 6)
+}
+
 export default async function Landing() {
   if (await getUser()) redirect('/home')
+  const tables = await openTables()
   return (
     <>
       <header className="nav">
@@ -25,7 +39,7 @@ export default async function Landing() {
       <main>
         <section className="hero">
           <div className="hero-copy">
-            <span className="badge"><i /> Android first · iOS, web &amp; desktop soon</span>
+            <span className="eyebrow"><i /> Android first · iOS, web &amp; desktop soon</span>
             <h1 className="display">Swap tests. Ship <em>sooner</em>.</h1>
             <p className="lede">tea4tea is a tester exchange for app makers. Test other people&apos;s apps to earn credits, then spend them on real testers for yours.</p>
             <div className="row">
@@ -35,7 +49,7 @@ export default async function Landing() {
             <div className="platform-row">
               {PLATFORMS.map(p => (
                 <span key={p.id} className={p.live ? 'live' : undefined} title={`${p.store}${p.live ? '' : ' · soon'}`}>
-                  <PlatformLogo id={p.id} size={22} />
+                  <PlatformLogo id={p.id} size={32} />
                 </span>
               ))}
             </div>
@@ -46,6 +60,31 @@ export default async function Landing() {
             <Image src={logo} alt="" className="cups" priority sizes="(max-width: 860px) 80vw, 520px" />
           </div>
         </section>
+
+        {tables.length > 0 && (
+          <section className="landing-tables">
+            <header>
+              <h2>Open tables</h2>
+              <p className="muted">Apps looking for testers right now. Log in to grab a seat.</p>
+            </header>
+            <div className="card-grid">
+              {tables.map(t => (
+                <Link key={t.id} href="/login" className="table-card">
+                  <div className="app-line">
+                    <AppIcon app={t.app} />
+                    <div className="grow">
+                      <Category id={t.app.category} />
+                      <strong>{t.app.name}</strong>
+                      <small>Opened {shortDate(t.created_at)}</small>
+                    </div>
+                    <span className="corner"><Reward /></span>
+                  </div>
+                  <SeatBar filled={t.filled} seats={t.seats} />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="features">
           {features.map(([title, body], i) => (

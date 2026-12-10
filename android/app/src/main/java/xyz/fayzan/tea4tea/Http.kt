@@ -39,6 +39,7 @@ object Http {
                     text.startsWith("{") -> JSONObject(text)
                     text.startsWith("[") -> JSONArray(text)
                     text.startsWith("\"") -> JSONArray("[$text]").getString(0) // scalar, e.g. an RPC returning a uuid
+                    text == "true" || text == "false" -> text.toBoolean() // an RPC returning a boolean
                     else -> null
                 }
             }.getOrNull()
