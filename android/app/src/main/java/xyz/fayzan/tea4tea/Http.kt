@@ -22,7 +22,11 @@ object Http {
                 conn.useCaches = false
                 conn.setRequestProperty("Accept", "application/json")
                 headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-                if (body != null) {
+                if (body is ByteArray) { // a file upload; its Content-Type comes in [headers]
+                    conn.doOutput = true
+                    conn.setFixedLengthStreamingMode(body.size)
+                    conn.outputStream.use { it.write(body) }
+                } else if (body != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/json")
                     conn.outputStream.use { it.write(body.toString().toByteArray()) }

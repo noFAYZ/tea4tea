@@ -225,6 +225,12 @@ private val GoogleG: ImageVector = ImageVector.Builder("google", 20.dp, 20.dp, 4
 fun WelcomeScreen(credits: Int, onDone: (host: Boolean) -> Unit) {
     val runner = rememberRunner()
     val first = Auth.user?.name?.split(' ', '@')?.firstOrNull().orEmpty()
+    val tea = rememberLoad("tea4tea-table") { Db.tea4teaTable() }.data
+    val c = MaterialTheme.colorScheme
+    // Join tea4tea's own table; its page walks through group, opt-in and install. "Already joined" is fine too.
+    val startTest = { id: String ->
+        runner.run(after = { Nav.tab(Route.Home); Nav.go(Route.Table(id)) }) { Db.finishOnboarding(); runCatching { Db.join(id) } }
+    }
     Column(
         Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -235,6 +241,20 @@ fun WelcomeScreen(credits: Int, onDone: (host: Boolean) -> Unit) {
         Text("You start with $credits credits. Pick one to begin, you can always do both.",
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
+        tea?.let { (id, app) ->
+            Surface(onClick = { startTest(id) }, enabled = !runner.busy, shape = RoundedCornerShape(28.dp), color = c.primaryContainer, contentColor = c.onPrimaryContainer) {
+                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(app.name, app.pkg, app.icon, 52.dp, ring = c.primaryContainer)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Start by testing tea4tea", style = MaterialTheme.typography.titleLarge)
+                        Text("Opt in, keep it 14 days · +1 credit", style = MaterialTheme.typography.bodySmall, color = c.onPrimaryContainer.copy(alpha = .8f))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = { startTest(id) }, enabled = !runner.busy) { Text("Join") }
+                }
+            }
+        }
         Choice(Icons.Filled.Add, "Get testers for my app", "Connect Google Play, add your apps and open a table. 1 credit per seat.", true, !runner.busy) {
             runner.run(after = { onDone(true) }) { Db.finishOnboarding() }
         }

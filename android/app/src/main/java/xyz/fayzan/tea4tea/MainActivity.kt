@@ -4,8 +4,14 @@ import xyz.fayzan.tea4tea.ui.ChatScreen
 import xyz.fayzan.tea4tea.ui.MessagesScreen
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -131,6 +137,12 @@ class MainActivity : ComponentActivity() {
         val snack = remember { SnackbarHostState() }
         val user = Auth.user
         LaunchedEffect(authReturn) {
+            // A message notification was tapped: open that chat.
+            authReturn?.getStringExtra("chat")?.let { id ->
+                authReturn = null
+                if (Auth.user != null) { Nav.tab(Route.Home); Nav.go(Route.Chat(id)) }
+                return@LaunchedEffect
+            }
             val uri = authReturn?.data?.takeIf { it.scheme == "tea4tea" && it.host == "auth" } ?: return@LaunchedEffect
             authReturn = null
             val error = uri.getQueryParameter("error_description")
@@ -151,11 +163,13 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         Bus.foreground = false
+        Live.stop() // in the background MessageJob takes over
     }
 
     override fun onResume() {
         super.onResume()
         Bus.foreground = true
+        Live.start(this)
         if (Api.verifying) Thread { runCatching { Api.checkIn(applicationContext) }.onSuccess { runOnUiThread { Bus.changed() } } }.start()
     }
 
@@ -163,6 +177,18 @@ class MainActivity : ComponentActivity() {
     private fun Signed(userId: String, snack: SnackbarHostState) {
         val context = LocalContext.current
         val profile = rememberLoad("profile") { Db.profile() }
+        // Chat goes live for this user; signing out disposes this and closes the socket.
+        DisposableEffect(userId) {
+            Live.start(context)
+            onDispose { Live.stop() }
+        }
+        // Message notifications need permission on Android 13+; asked once after sign-in.
+        val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        LaunchedEffect(userId) {
+            MessageJob.ensureScheduled(context)
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         // Signed in = this phone verifies tests, unless the user turned it off in Settings.
         LaunchedEffect(userId) {
             withContext(Dispatchers.IO) {

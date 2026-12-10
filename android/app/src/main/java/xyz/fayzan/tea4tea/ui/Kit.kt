@@ -145,9 +145,9 @@ object Bus {
     var foreground = true
 }
 
-/** Reloads the poll = true loads every [ms] while the app is on screen. */
+/** Reloads the poll = true loads every [ms] while the app is on screen and the Realtime socket ([Live]) is down. */
 @Composable
-fun Poll(ms: Long) = LaunchedEffect(ms) { while (true) { delay(ms); if (Bus.foreground) Bus.poll() } }
+fun Poll(ms: Long) = LaunchedEffect(ms) { while (true) { delay(ms); if (Bus.foreground && !xyz.fayzan.tea4tea.Live.connected) Bus.poll() } } // Realtime up: it pushes instead
 
 val LocalSnack = staticCompositionLocalOf { SnackbarHostState() }
 
@@ -247,6 +247,8 @@ object Glyph {
     val Trash = glyph("trash", "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3")
     val Chat = glyph("chat", "M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5")
     val Send = glyph("send", "M4 12 20 4l-4 16-4-7zM12 13l8-9")
+    val Image = glyph("image", "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01")
+    val Play = glyph("play", "M8 5v14l11-7z")
     val UserAdd = glyph("userAdd", "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21a7 7 0 0 1 14 0M19 8v6M16 11h6")
     val UserCheck = glyph("userCheck", "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21a7 7 0 0 1 14 0M16 11l2 2 4-4")
     val Search = glyph("search", "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4")
@@ -273,7 +275,7 @@ private val images = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
 }
 
-private fun fetchImage(url: String): ImageBitmap? {
+private fun fetchImage(url: String, px: Int = IMAGE_PX): ImageBitmap? {
     // Play/Google images resize server-side: ask for what we draw instead of the 512px original.
     val src = if ("googleusercontent.com" in url && '=' !in url.substringAfterLast('/')) "$url=s$IMAGE_PX" else url
     val conn = URL(src).openConnection() as HttpURLConnection
@@ -283,17 +285,18 @@ private fun fetchImage(url: String): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= IMAGE_PX && bounds.outHeight / (sample * 2) >= IMAGE_PX) sample *= 2
+    while (bounds.outWidth / (sample * 2) >= px && bounds.outHeight / (sample * 2) >= px) sample *= 2
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
 }
 
 @Composable
-fun RemoteImage(url: String, modifier: Modifier) {
-    val bitmap by produceState(images.get(url), url) {
-        if (value == null) value = withContext(Dispatchers.IO) { runCatching { fetchImage(url) }.getOrNull() }?.also { images.put(url, it) }
+fun RemoteImage(url: String, modifier: Modifier, px: Int = IMAGE_PX, scale: ContentScale = ContentScale.Crop) {
+    val key = if (px == IMAGE_PX) url else "$px:$url"
+    val bitmap by produceState(images.get(key), key) {
+        if (value == null) value = withContext(Dispatchers.IO) { runCatching { fetchImage(url, px) }.getOrNull() }?.also { images.put(key, it) }
     }
     val b = bitmap
-    if (b != null) Image(b, null, modifier, contentScale = ContentScale.Crop)
+    if (b != null) Image(b, null, modifier, contentScale = scale)
     else Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest))
 }
 

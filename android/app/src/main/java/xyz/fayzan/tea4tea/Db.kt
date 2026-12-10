@@ -27,10 +27,20 @@ data class Profile(val name: String, val credits: Int, val onboarded: Boolean, v
 data class MyTables(val joined: List<Table>, val hosting: List<Table>)
 // Chat (supabase/011_messages.sql): you can reach people you share a table with, who wrote to you, or your contacts.
 data class Person(val id: String, val name: String, val avatar: String?)
-data class Msg(val id: Long, val from: String, val to: String, val body: String, val at: String, val read: Boolean)
+/** [media]: path in the private "chat" bucket (supabase/013_media.sql); [mediaType]: "image" | "video". */
+data class Msg(val id: Long, val from: String, val to: String, val body: String, val at: String, val read: Boolean, val media: String? = null, val mediaType: String? = null) {
+    /** Inbox preview: the text, or "Photo" / "Video" for a file on its own. */
+    val preview get() = body.ifBlank { if (mediaType == "video") "Video" else if (media != null) "Photo" else "" }
+}
+/** A table that ties two people: [mine] = I host it and they test; [status] is the tester's. */
+data class SharedTable(val id: String, val app: AppInfo, val mine: Boolean, val status: String, val streak: String?)
 data class Convo(val person: Person, val last: Msg, val unread: Int)
 data class Inbox(val convos: List<Convo>, val contacts: List<Person>)
-data class ChatThread(val person: Person, val messages: List<Msg>, val isContact: Boolean, val canWrite: Boolean)
+/** [urls]: signed links for the thread's files, by path. */
+data class ChatThread(
+    val person: Person, val messages: List<Msg>, val isContact: Boolean, val canWrite: Boolean,
+    val tables: List<SharedTable>, val urls: Map<String, String>,
+)
 
 const val VERIFY_DAYS = 14
 fun testingUrl(pkg: String) = "https://play.google.com/apps/testing/${URLEncoder.encode(pkg, "UTF-8")}"
@@ -51,13 +61,17 @@ fun daysSince(iso: String?): Int = iso?.let { runCatching { Duration.between(Off
  */
 object Db {
     private const val REST = BuildConfig.SUPABASE_URL + "/rest/v1"
+    private const val STORAGE = BuildConfig.SUPABASE_URL + "/storage/v1"
+    const val MAX_FILE = 50L * 1024 * 1024 // the bucket's limit
     private const val TABLE_COLS = "id,seats,filled,notes,group_email,created_at,owner_id," +
         "app:apps(name,package_name,icon_url,category,description),owner:profiles!tables_owner_id_fkey(display_name)"
 
     private fun uid() = Auth.user?.id ?: throw HttpError(401, "Please sign in again.")
 
-    private fun call(path: String, method: String = "GET", body: Any? = null): Any? {
-        fun send() = Http.call("$REST/$path", method, Auth.headers(Auth.token()), body)
+    private fun call(path: String, method: String = "GET", body: Any? = null) = authed("$REST/$path", method, body)
+
+    private fun authed(url: String, method: String = "GET", body: Any? = null, extra: Map<String, String> = emptyMap()): Any? {
+        fun send() = Http.call(url, method, Auth.headers(Auth.token()) + extra, body)
         return try {
             send()
         } catch (e: HttpError) {
@@ -123,6 +137,18 @@ object Db {
         }
 
     // ── Writes (credit/seat rules live in the database functions) ──
+    /** The newest tea4tea table with a free seat that isn't mine, or null: new users start by testing tea4tea itself. */
+    fun tea4teaTable(): Pair<String, AppInfo>? {
+        val me = uid()
+        return rows("tables?select=id,seats,filled,owner_id,app:apps!inner(name,package_name,icon_url,category)" +
+            "&app.package_name=eq.${BuildConfig.APPLICATION_ID}&order=created_at.desc&limit=5")
+            .firstOrNull { it.getString("owner_id") != me && it.optInt("filled") < it.optInt("seats") }
+            ?.let { t ->
+                val a = t.getJSONObject("app")
+                t.getString("id") to AppInfo(a.getString("name"), a.getString("package_name"), a.str("icon_url"), a.str("category"), null)
+            }
+    }
+
     fun join(tableId: String) { rpc("join_table", JSONObject().put("p_table", tableId)) }
 
     fun createTable(appId: String, seats: Int, notes: String): String =
@@ -147,10 +173,36 @@ object Db {
     }
 
     // ── Chat ──
-    private fun msg(o: JSONObject) = Msg(o.getLong("id"), o.getString("sender_id"), o.getString("recipient_id"), o.getString("body"), o.getString("created_at"), !o.isNull("read_at"))
+    private fun msg(o: JSONObject) = Msg(
+        o.getLong("id"), o.getString("sender_id"), o.getString("recipient_id"), o.getString("body"), o.getString("created_at"), !o.isNull("read_at"),
+        o.optString("media_path").takeIf { !o.isNull("media_path") && it.isNotEmpty() }, o.optString("media_type").takeIf { !o.isNull("media_type") && it.isNotEmpty() },
+    )
+
+    // Signed links last a day; kept for the app's lifetime so images don't reload on every poll.
+    // ponytail: a process alive for over a day shows expired links until restarted; re-sign on 400 if that shows up.
+    private val signed = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun sign(paths: Collection<String>): Map<String, String> {
+        val todo = paths.filter { !signed.containsKey(it) }.distinct()
+        if (todo.isNotEmpty()) (authed("$STORAGE/object/sign/chat", "POST", JSONObject().put("expiresIn", 86_400).put("paths", JSONArray(todo))) as? JSONArray)
+            ?.objects()?.forEach { o -> o.str("signedURL")?.let { signed[o.getString("path")] = STORAGE + it } }
+        return paths.mapNotNull { p -> signed[p]?.let { p to it } }.toMap()
+    }
+
+    private const val SHARED = "status,streak_start,table:tables!inner(id,owner_id,app:apps(name,package_name,icon_url,category))"
+    private fun shared(rows: List<JSONObject>, mine: Boolean) = rows.map {
+        val t = it.getJSONObject("table"); val a = t.getJSONObject("app")
+        SharedTable(t.getString("id"), AppInfo(a.getString("name"), a.getString("package_name"), a.str("icon_url"), a.str("category"), null), mine, it.getString("status"), it.str("streak_start"))
+    }
     private fun people(ids: Collection<String>): Map<String, Person> = if (ids.isEmpty()) emptyMap() else
         rows("profiles?id=in.(${ids.joinToString(",")})&select=id,display_name,avatar_url")
             .associate { it.getString("id") to Person(it.getString("id"), it.str("display_name") ?: "Someone", it.str("avatar_url")) }
+
+    fun person(id: String) = people(listOf(id))[id] ?: Person(id, "Someone", null)
+
+    /** Unread messages to me after [since] (ISO time; all when null), oldest first: the background notification check. */
+    fun unreadSince(since: String?): List<Msg> =
+        rows("messages?recipient_id=eq.${uid()}&read_at=is.null&order=created_at&limit=100&select=*" +
+            (since?.let { "&created_at=gt.${URLEncoder.encode(it, "UTF-8")}" } ?: "")).map(::msg)
 
     /** Unread messages to me (capped at 100; the badge shows 99+). */
     fun unread(): Int = rows("messages?recipient_id=eq.${uid()}&read_at=is.null&select=id&limit=100").size
@@ -179,14 +231,33 @@ object Db {
             call("messages?sender_id=eq.$other&recipient_id=eq.$me&read_at=is.null", "PATCH", JSONObject().put("read_at", OffsetDateTime.now().toString()))
         val isContact = rows("contacts?contact_id=eq.$other&select=contact_id").isNotEmpty()
         val related = rpc("related", JSONObject().put("p_other", other)) == true
-        return ChatThread(people(listOf(other))[other] ?: Person(other, "Someone", null), messages, isContact, isContact || related)
+        // Tables that tie you: yours they joined, and theirs you joined (RLS shows both).
+        val tables = shared(rows("table_members?select=$SHARED&user_id=eq.$other&table.owner_id=eq.$me"), true) +
+            shared(rows("table_members?select=$SHARED&user_id=eq.$me&table.owner_id=eq.$other"), false)
+        return ChatThread(
+            people(listOf(other))[other] ?: Person(other, "Someone", null), messages, isContact, isContact || related,
+            tables, sign(messages.mapNotNull { it.media }),
+        )
     }
 
-    fun send(to: String, body: String) {
+    /** Text, a photo/video ([file] bytes + MIME type), or both. The file uploads first; if the message then fails it's removed. */
+    fun send(to: String, body: String, file: Pair<ByteArray, String>? = null) {
+        var path: String? = null
         try {
-            call("messages", "POST", JSONObject().put("recipient_id", to).put("body", body.trim().take(2000)))
+            val msg = JSONObject().put("recipient_id", to).put("body", body.trim().take(2000))
+            if (file != null) {
+                val (bytes, mime) = file
+                val kind = if (mime.startsWith("video/")) "video" else "image"
+                val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: if (kind == "video") "mp4" else "jpg"
+                path = "${uid()}/$to/${java.util.UUID.randomUUID()}.$ext"
+                authed("$STORAGE/object/chat/$path", "POST", bytes, mapOf("Content-Type" to mime))
+                msg.put("media_path", path).put("media_type", kind)
+            }
+            call("messages", "POST", msg)
         } catch (e: HttpError) {
-            throw if (e.code == "42501") HttpError(403, "You can only message people you share a table with.") else e
+            path?.let { p -> runCatching { authed("$STORAGE/object/chat/$p", "DELETE") } } // no orphan file
+            val refused = e.code == "42501" || e.status == 403 || "row-level security" in (e.message ?: "") // storage says 400 + RLS
+            throw if (refused) HttpError(403, "You can only message people you share a table with.") else e
         }
     }
 
