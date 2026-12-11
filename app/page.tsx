@@ -109,7 +109,7 @@ export default async function Landing() {
                     <div className="grow">
                       <Category id={t.app.category} />
                       <strong>{t.app.name}</strong>
-                      <small>Opened {shortDate(t.created_at)}</small>
+                    <span className="td-facts"> <Icon name='clock' size={14}/><small> {shortDate(t.created_at)}</small></span> 
                     </div>
                     <span className="corner"><Reward /></span>
                   </div>
@@ -117,9 +117,9 @@ export default async function Landing() {
                 </Link>
               ))}
               <Link href="/signup" className="table-card lt-yours">
-                <span className="lt-plus"><Icon name="plus" size={24} /></span>
+                <span className="lt-plus"><Icon name="plus" size={20} /></span>
                 <strong>Your app here</strong>
-                <small>Host a table, get testers</small>
+        
               </Link>
             </div>
           </section>

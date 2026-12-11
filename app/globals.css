@@ -172,18 +172,18 @@ md-outlined-text-field { width: 100%; }
 .lt-head h2 { font: 500 clamp(30px, 4vw, 44px)/1.05 var(--font-display), Georgia, serif; font-variation-settings: "SOFT" 100; letter-spacing: -.02em; margin-top: 6px; }
 .lt-live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--md-sys-color-primary); }
 .lt-live i { width: 8px; height: 8px; border-radius: 50%; background: #34a853; animation: pulse 2s var(--ease) infinite; }
-.landing-tables .table-card { background: var(--md-sys-color-surface); padding: 18px; }
+.landing-tables .table-card { background: var(--md-sys-color-surface); padding:  }
 .landing-tables .table-card:hover { transform: translateY(-3px); }
 .landing-tables .table-card strong { font-size: 17px; }
 .lt-yours {
-  align-content: center; justify-items: center; text-align: center; gap: 4px; min-height: 140px;
+  align-content: center; justify-items: center; text-align: center; gap: 4px; min-height: 80px;
   background: transparent !important; border: 2px dashed var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant);
 }
 .lt-yours strong { color: var(--md-sys-color-on-surface); }
 .lt-yours:hover { border-color: var(--md-sys-color-primary); }
-.lt-plus { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 6px; border-radius: 50%; background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.lt-plus { display: grid; place-items: center; width: 28px; height: 28px;   border-radius: 50%; background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 /* fills the row whether there are 2 tables or 6 */
-@media (min-width: 640px) { .landing-tables .card-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); } }
+@media (min-width: 640px) { .landing-tables .card-grid { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); } }
 @media (max-width: 640px) { .landing-tables { margin: 0 12px 48px; padding: 20px 16px; border-radius: 32px; } }
 .features {
   max-width: 1200px; margin: 0 auto; padding: 0 24px 96px;
