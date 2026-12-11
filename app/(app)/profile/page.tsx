@@ -45,8 +45,8 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
             </div>
             {a.tables > 0 && <span className="app-tables">{a.tables} table{a.tables > 1 ? 's' : ''} open</span>}
           </div>
-          {a.short_description && <p className="app-desc">{a.short_description}</p>}
-          <footer className="app-foot">
+{/*           {a.short_description && <p className="app-desc">{a.short_description}</p>}
+ */}          <footer className="app-foot">
             <a className="info-btn" href={listingUrl(a.package_name)} target="_blank" rel="noreferrer" aria-label="Open on Google Play" title="Open on Google Play">
               <img src="/google-play-icon.svg" alt="" width={18} height={18} />
             </a>

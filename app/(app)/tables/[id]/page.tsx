@@ -54,9 +54,9 @@ function AppHead({ t }: { t: T }) {
         <h1>{t.app.name}</h1>
       </div>
       <div className="td-links">
-        <a className="td-store" href={listingUrl(t.app.package_name)} target="_blank" rel="noreferrer">
+      {/*   <a className="td-store" href={listingUrl(t.app.package_name)} target="_blank" rel="noreferrer">
           <img src={PLAY} alt="" width={16} height={16} />Google Play<Icon name="external" size={13} />
-        </a>
+        </a> */}
         <ShareButton slug={t.slug} title={t.app.name} />
       </div>
     </header>
@@ -67,11 +67,36 @@ function Hero({ t }: { t: T }) {
   const age = daysSince(t.created_at)
   return (
     <section className="td-hero">
-      <ul className="td-facts">
-        <li title={`Opened ${shortDate(t.created_at)}`}><Icon name="calendar" size={18} /><b>{age === 0 ? 'Today' : `${age}d ago`}</b><small>opened</small></li>
-        <li><Icon name="clock" size={18} /><b>{VERIFY_DAYS} days</b><small>test</small></li>
-        {!t.mine && <li className="is-reward"><Icon name="coin" size={18} /><b>+1</b><small>credit</small></li>}
-      </ul>
+ 
+
+<ul className="td-facts">
+  <li title={`Opened ${shortDate(t.created_at)}`}>
+   <Icon name="calendar" size={20} />
+    <span className="td-fact-content">
+      <b>{age === 0 ? 'Today' : `${age}d ago`}</b>
+      
+    </span>
+  </li>
+
+  <li>
+    <Icon name="clock" size={20} />
+    <span className="td-fact-content">
+      <b>{VERIFY_DAYS} days</b>
+ 
+    </span>
+  </li>
+
+  {!t.mine && (
+    <li className="is-reward">
+     <Icon name="coin" size={20} />
+      <span className="td-fact-content">
+        <b>1</b>
+       
+      </span>
+    </li>
+  )}
+</ul>
+
       {t.notes && (
         <blockquote className="td-note">
           <span>{t.mine ? 'Your note' : 'Note from the host'}</span>
@@ -253,7 +278,7 @@ function HostNumbers({ t }: { t: T }) {
 function HostPeople({ t }: { t: T }) {
   return (
     <>
-      <section className="td-card">
+      <section className="td-card-h">
         <h2 className="td-title">Tester access</h2>
         <div className="td-access">
           <div className="opt">
@@ -264,7 +289,7 @@ function HostPeople({ t }: { t: T }) {
         </div>
       </section>
 
-      <section className="td-card">
+      <section className="td-card-h">
         <div className="td-card-head">
           <h2 className="td-title">Testers <span className="count">{t.members.length}</span></h2>
           <span className="vstep-title"><CopyEmails emails={t.emails} /><Tip text="Paste these into your closed test’s tester list in Play Console (not needed for testers in your Google Group)." /></span>

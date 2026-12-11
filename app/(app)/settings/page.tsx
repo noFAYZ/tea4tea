@@ -45,21 +45,16 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   return (
     <main className="settings">
       <aside className="settings-nav">
-        <div className="me">
-          <Avatar user={user} size={44} />
-          <div><strong>{user.name}</strong><small>{user.email}</small></div>
-        </div>
+     
         <SettingsNav />
       </aside>
 
       <div className="settings-body">
-        <header className="settings-head">
-          <p className="eyebrow">Your account</p>
-          <h1 className="headline">Settings</h1>
-        </header>
+ 
         <Note error={error} />
 
         <Section id="profile" icon="profile" title="Profile" desc="How you show up around the table.">
+              
           <div className="profile">
             <Avatar user={user} size={72} />
             <ProfileForm name={user.name} />
@@ -117,13 +112,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                     title="Disconnect Google Play?"
                     body="Your imported apps and tables stay. You’ll need to connect again to add or update apps."
                   />
-                  <md-filled-tonal-button href={IMPORT_HREF}>Add apps</md-filled-tonal-button>
+             
                 </div>
               ) : (
                 <md-filled-button href="/api/play?next=%2Fsettings%23play">Connect</md-filled-button>
               )}
+               
             </div>
-          </div>
+          </div>    <md-filled-tonal-button href={IMPORT_HREF}>Add apps</md-filled-tonal-button>
         </Section>
 
         <Section id="account" icon="shield" title="Account" desc={<>Sign-in details and session · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></>}>

@@ -147,26 +147,65 @@ export function Note({ error }: { error?: string }) {
 
 /** "+1" reward badge: what a tester earns from a table. */
 export function Reward({ big }: { big?: boolean }) {
-  return <span className={`reward${big ? ' big' : ''}`} title="Earn 1 credit when verified"><Icon name="coin" size={big ? 20 : 16} />+1</span>
+  return <span className={`reward${big ? ' big' : ''}`} title="Earn 1 credit when verified"><Icon name="coin" size={big ? 20 : 18} />1</span>
+}
+/** One arc per seat, taken ones filled, "taken/total" inside. Smooth arc past 24 seats. */
+export function SeatDial({ filled, seats, size = 56 }: { filled: number; seats: number; size?: number }) {
+  const full = filled >= seats
+  const r = 15.5, gap = 2, seg = 100 / seats
+  return (
+    <span className={`seat-dial${full ? ' full' : ''}`} style={{ width: size, height: size, fontSize: size * 0.29 }}
+      role="img" aria-label={`${filled} of ${seats} seats taken`}>
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        {seats <= 24
+          ? Array.from({ length: seats }, (_, i) => (
+              <circle
+                key={i} cx="18" cy="18" r={r} pathLength={100}
+                className={`seat ${i < filled ? 'taken' : i === filled ? 'open next' : 'open'}`}
+                style={{ '--i': i } as React.CSSProperties}
+                strokeDasharray={`${seg - gap} ${100 - seg + gap}`} strokeDashoffset={-i * seg}
+              />
+            ))
+          : <>
+              <circle cx="18" cy="18" r={r} className="track" />
+              <circle cx="18" cy="18" r={r} className="fill" pathLength={100} strokeLinecap="round"
+                strokeDasharray={`${(filled / seats) * 100} 100`} />
+            </>}
+      </svg>
+      <b>{filled}</b><small>/{seats}</small>
+    </span>
+  )
 }
 
 export function TableCard({ t }: { t: Table }) {
   const full = t.filled >= t.seats
   const s = t.myStatus
+  const host = t.mine ? 'You' : t.owner.display_name
   return (
     <Link href={`/tables/${t.slug}`} className={`table-card${s ? ` is-${s}` : ''}`}>
-      <div className="app-line">
-        <AppIcon app={t.app} />
-        <div className="grow">
+      <header className="tc-head">
+        <AppIcon app={t.app} size={52} />
+        <div className="tc-title">
           <Category id={t.app.category} />
           <strong>{t.app.name}</strong>
-          <small>{t.mine ? 'Your table' : `by ${t.owner.display_name}`} · {t.hostTests ? `tests ${t.hostTests} app${t.hostTests === 1 ? '' : 's'}` : shortDate(t.created_at)}</small>
         </div>
+
+        
         {s
-          ? <span className="corner mid"><ProgressRing s={s} streak={t.myStreak} size={44} /></span>
-          : <span className="corner">{t.mine ? <Chip tone="primary">Hosting</Chip> : full ? <Chip>Full</Chip> : <Reward />}</span>}
-      </div>
-      {s ? <div className="status-line"><StatusChip s={s} /></div> : <SeatBar filled={t.filled} seats={t.seats} />}
+          ? <ProgressRing s={s} streak={t.myStreak} size={52} />
+          : <SeatDial filled={t.filled} seats={t.seats} />}
+      </header>
+      <footer className="tc-foot">
+
+        
+        <span className="tc-host" title={t.hostTests ? `Tests ${t.hostTests} app${t.hostTests === 1 ? '' : 's'}` : undefined}>
+          <span className="tc-avatar" style={{ background: colorFor(host) }} aria-hidden="true">{host[0]?.toUpperCase()}</span>
+          <span className="tc-name">{host}</span>
+        </span>
+
+
+        {s ? <StatusChip s={s} /> : t.mine ? <Chip tone="primary">Hosting</Chip> : full ? <Chip>Full</Chip> : <Reward />}
+      </footer>
     </Link>
   )
 }

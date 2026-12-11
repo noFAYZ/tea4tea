@@ -47,9 +47,7 @@ export default async function Landing() {
       <main>
         <section className="hero">
           <div className="hero-copy">
-            <span className="eyebrow"><i /> Android first · iOS, web &amp; desktop soon</span>
-            <h1 className="display">Swap tests. Ship <em>sooner</em>.</h1>
-            <p className="lede">tea4tea is a tester exchange for app makers. Test other people&apos;s apps to earn credits, then spend them on real testers for yours.</p>
+           
             {spots > 0 && (
               // 15 seats at the welcome table: taken ones filled, the rest open
               <p className="spots">
@@ -59,6 +57,10 @@ export default async function Landing() {
                 <span className="sr-only">: the first 15 developers get 12 free credits.</span>
               </p>
             )}
+            <h1 className="display">Swap tests. 
+              <br></br>Ship <em>sooner</em>.</h1>
+            <p className="lede">Test other people&apos;s apps to earn credits, then spend them on real testers for yours.</p>
+    
             <div className="row">
               <md-filled-button class="lg" href="/signup">Get started, it&apos;s free</md-filled-button>
               <md-outlined-button class="lg" href="/login">I have an account</md-outlined-button>
@@ -78,12 +80,24 @@ export default async function Landing() {
           </div>
         </section>
 
-        {tables.length > 0 && (
+  
+        <section className="features">
+          {features.map(([title, body], i) => (
+            <article key={title} className="feature">
+              <span className="num">0{i + 1}</span>
+              <h2>{title}</h2>
+              <p>{body}</p>
+            </article>
+          ))}
+        </section>
+
+
+      {tables.length > 0 && (
           <section className="landing-tables">
             <header className="lt-head">
               <div>
                 <span className="lt-live"><i /> Live</span>
-                <h2>Open tables</h2>
+         
               </div>
               <md-filled-tonal-button href="/signup">See all</md-filled-tonal-button>
             </header>
@@ -99,7 +113,7 @@ export default async function Landing() {
                     </div>
                     <span className="corner"><Reward /></span>
                   </div>
-                  <SeatBar filled={t.filled} seats={t.seats} />
+                 
                 </Link>
               ))}
               <Link href="/signup" className="table-card lt-yours">
@@ -111,18 +125,10 @@ export default async function Landing() {
           </section>
         )}
 
-        <section className="features">
-          {features.map(([title, body], i) => (
-            <article key={title} className="feature">
-              <span className="num">0{i + 1}</span>
-              <h2>{title}</h2>
-              <p>{body}</p>
-            </article>
-          ))}
-        </section>
+
       </main>
 
-      <footer className="footer">© {new Date().getFullYear()} tea4tea · Brewed with care · <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></footer>
+      <footer className="footer">© {new Date().getFullYear()} BenzApps · Brewed with care · <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></footer>
     </>
   )
 }

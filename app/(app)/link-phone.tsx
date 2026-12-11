@@ -9,7 +9,7 @@ export default function GetApp() {
     <div className="row">
       <md-filled-tonal-button href={APP_URL} has-icon>
         <Icon slot="icon" name="android" />
-        Get the Android app
+        Get app
       </md-filled-tonal-button>
     </div>
   )
